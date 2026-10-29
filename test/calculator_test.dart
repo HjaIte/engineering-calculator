@@ -31,4 +31,29 @@ void main() {
     expect(() => Calculator.evaluate('2+'), throwsFormatException);
     expect(() => Calculator.evaluate('(2+3'), throwsFormatException);
   });
+
+    test('functions', () {
+    expect(Calculator.evaluate('2^3'), 8);
+    expect(Calculator.evaluate('sqrt(16)'), 4);
+    expect(Calculator.evaluate('ln(1)'), 0);
+    expect(Calculator.evaluate('cos(0)'), 1);
+    expect(Calculator.evaluate('sin(30)', degrees: true), closeTo(0.5, 1e-12));
+    expect(() => Calculator.evaluate('sqrt(-1)'), throwsFormatException);
+    expect(() => Calculator.evaluate('ln(0)'), throwsFormatException);
+  });
+
+  test('engineering format', () {
+    expect(Calculator.formatEngineering(12345.678), '12.3457×10³');
+    expect(Calculator.formatEngineering(0.00123), '1.23×10⁻³');
+    expect(Calculator.formatEngineering(999999.9), '1×10⁶');
+    expect(Calculator.formatEngineering(1000), '1×10³');
+    expect(Calculator.formatEngineering(5), '5');
+  });
+
+  test('fractions', () {
+    expect(Calculator.toFraction('1÷3', 1 / 3), '1/3');
+    expect(Calculator.toFraction('3÷6+1÷4', 0.75), '3/4');
+    expect(Calculator.toFraction('2+3', 5), null);
+    expect(Calculator.toFraction('sqrt(2)÷2', 0.7071067811865476), null);
+  });
 }
