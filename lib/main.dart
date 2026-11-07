@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'calculator.dart';
+import 'graph_screen.dart';
 
 void main() => runApp(const CalculatorApp());
 
@@ -255,6 +256,21 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
     );
   }
 
+    void _openGraph() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => GraphScreen(
+          initialExpression:
+              _expression.contains('x') && !_expression.contains('=')
+                  ? _expression
+                  : '',
+          degrees: _degrees,
+          vars: _allVars,
+        ),
+      ),
+    );
+  }
+
   void _onKey(String key) {
     if (key == 'VAR') {
       _showVariables();
@@ -389,11 +405,17 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
       body: SafeArea(
         child: Column(
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                        Padding(
+              padding: const EdgeInsets.fromLTRB(8, 8, 16, 0),
               child: Row(
-                mainAxisAlignment: MainAxisAlignment.end,
                 children: [
+                  IconButton(
+                    tooltip: 'Graph',
+                    icon: const Icon(Icons.show_chart),
+                    color: Theme.of(context).colorScheme.primary,
+                    onPressed: _openGraph,
+                  ),
+                  const Spacer(),
                   ActionChip(
                     label: Text(_degrees ? 'DEG' : 'RAD'),
                     onPressed: () => setState(() {

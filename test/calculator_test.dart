@@ -1,5 +1,6 @@
 import 'package:engineering_calculator/calculator.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'dart:math' as math;
 
 void main() {
   test('basic arithmetic', () {
@@ -140,5 +141,39 @@ void main() {
     expect(Calculator.evaluateExact('1÷0'), isNull);
     expect(Calculator.evaluateExact('2+'), isNull);
     expect(Calculator.evaluateExact('x+1'), isNull);
+  });
+
+    test('graph: roots, extrema, intercept', () {
+    List<PlotPoint> of(List<PlotPoint> p, PointKind k) =>
+        p.where((e) => e.kind == k).toList();
+
+    final p = FunctionPlot('x^2-4').specialPoints(-10, 10);
+    expect(of(p, PointKind.root).map((e) => e.x).toList(),
+        [closeTo(-2, 1e-6), closeTo(2, 1e-6)]);
+    expect(of(p, PointKind.min).single.x, closeTo(0, 1e-6));
+    expect(of(p, PointKind.min).single.y, closeTo(-4, 1e-9));
+    expect(of(p, PointKind.max), isEmpty);
+    expect(of(p, PointKind.yIntercept).single.y, closeTo(-4, 1e-9));
+
+    final s = FunctionPlot('sin(x)').specialPoints(0, 7);
+    expect(of(s, PointKind.root).map((e) => e.x).toList(),
+        [closeTo(0, 1e-9), closeTo(math.pi, 1e-9), closeTo(2 * math.pi, 1e-9)]);
+    expect(of(s, PointKind.max).single.x, closeTo(math.pi / 2, 1e-6));
+    expect(of(s, PointKind.min).single.y, closeTo(-1, 1e-9));
+  });
+
+  test('graph: touching roots and poles', () {
+    final t = FunctionPlot('(x-1)^2').specialPoints(-5, 5);
+    final roots = t.where((e) => e.kind == PointKind.root).toList();
+    expect(roots.length, 1);
+    expect(roots.single.x, closeTo(1, 1e-6));
+    expect(t.any((e) => e.kind == PointKind.min), isFalse);
+
+    // 1/x has a pole at 0 but no roots or extrema.
+    final q = FunctionPlot('1÷x').specialPoints(-5, 5);
+    expect(q.where((e) => e.kind != PointKind.yIntercept), isEmpty);
+
+    expect(FunctionPlot('x+').problem(-10, 10), isNotNull);
+    expect(FunctionPlot('x^2').problem(-10, 10), isNull);
   });
 }

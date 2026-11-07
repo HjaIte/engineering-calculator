@@ -595,3 +595,115 @@ class _RationalParser {
     }
   }
 }
+
+enum PointKind { root, min, max, yIntercept }
+
+class PlotPoint {
+  const PlotPoint(this.x, this.y, this.kind);
+  final double x;
+  final double y;
+  final PointKind kind;
+}
+
+/// A function of x, ready for plotting and analysis.
+class FunctionPlot {
+  FunctionPlot(String expression, {this.degrees = false, this.vars = const {}})
+      : _src = Calculator._normalize(expression.replaceAll('X', 'x'));
+
+  final String _src;
+  final bool degrees;
+  final Map<String, double> vars;
+  FormatException? lastError;
+
+  /// f(x), or NaN where the function is undefined.
+  double at(double x) {
+    try {
+      return _Parser(_src, degrees, {...vars, 'x': x}).parse();
+    } on FormatException catch (e) {
+      lastError = e;
+      return double.nan;
+    }
+  }
+
+  /// Null if at least one sample in the range is defined, otherwise a message.
+  String? problem(double xMin, double xMax) {
+    lastError = null;
+    for (var i = 0; i <= 40; i++) {
+      if (at(xMin + (xMax - xMin) * i / 40).isFinite) return null;
+    }
+    return lastError?.message ?? 'Nothing to plot here';
+  }
+
+  /// Roots, local maxima/minima and the y-intercept inside [xMin, xMax].
+  List<PlotPoint> specialPoints(double xMin, double xMax, {int steps = 1200}) {
+    final h = (xMax - xMin) / steps;
+    final xs = [for (var i = 0; i <= steps; i++) xMin + i * h];
+    final ys = [for (final x in xs) at(x)];
+    final roots = <PlotPoint>[];
+    final extrema = <PlotPoint>[];
+
+    // Roots where the sign changes (bisection).
+    for (var i = 0; i < steps; i++) {
+      final ya = ys[i], yb = ys[i + 1];
+      if (ya.isNaN) continue;
+      if (ya == 0) {
+        roots.add(PlotPoint(xs[i], 0, PointKind.root));
+      } else if (!yb.isNaN && ya.sign * yb.sign < 0) {
+        final r = Calculator._bisect(at, xs[i], xs[i + 1]);
+        // A real root is far smaller than the samples; a pole (1/x) is not.
+        if (at(r).abs() <= math.min(ya.abs(), yb.abs())) {
+          roots.add(PlotPoint(r, 0, PointKind.root));
+        }
+      }
+    }
+    if (ys.last == 0) roots.add(PlotPoint(xs.last, 0, PointKind.root));
+
+    // Local extrema.
+    for (var i = 1; i < steps; i++) {
+      final a = ys[i - 1], b = ys[i], c = ys[i + 1];
+      if (a.isNaN || b.isNaN || c.isNaN) continue;
+      final isMax = b > a && b >= c;
+      final isMin = b < a && b <= c;
+      if (!isMax && !isMin) continue;
+      final gap = math.max((b - a).abs(), (b - c).abs());
+      if (gap < 1e-12 * (1 + b.abs())) continue; // floating point noise
+      final x = _refine(xs[i - 1], xs[i + 1], isMax);
+      final y = at(x);
+      if (y.isNaN || (y - b).abs() > gap + 1e-12) continue; // a pole, not a peak
+      if (y.abs() < 1e-9) {
+        roots.add(PlotPoint(x, 0, PointKind.root)); // touching root, like x^2
+      } else {
+        extrema.add(PlotPoint(x, y, isMax ? PointKind.max : PointKind.min));
+      }
+    }
+
+    roots.sort((a, b) => a.x.compareTo(b.x));
+    final tol = 1e-6 * (xMax - xMin);
+    final uniq = <PlotPoint>[];
+    for (final r in roots) {
+      if (uniq.isEmpty || r.x - uniq.last.x > tol) uniq.add(r);
+    }
+
+    final out = [...uniq, ...extrema];
+    if (xMin <= 0 && xMax >= 0 && !uniq.any((r) => r.x.abs() < 1e-9)) {
+      final y0 = at(0);
+      if (y0.isFinite) out.add(PlotPoint(0, y0, PointKind.yIntercept));
+    }
+    out.sort((a, b) => a.x.compareTo(b.x));
+    return out;
+  }
+
+  double _refine(double a, double b, bool maximize) {
+    final s = maximize ? -1.0 : 1.0;
+    for (var i = 0; i < 100; i++) {
+      final m1 = a + (b - a) / 3;
+      final m2 = b - (b - a) / 3;
+      if (s * at(m1) < s * at(m2)) {
+        b = m2;
+      } else {
+        a = m1;
+      }
+    }
+    return (a + b) / 2;
+  }
+}
