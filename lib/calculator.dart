@@ -76,9 +76,10 @@ class Calculator {
 
     /// Solves an equation like "x^2=4" for x by scanning [min, max] for roots.
     /// Input without "=" is treated as `expression = 0`.
-  static List<double> solve(String equation,
+    static List<double> solve(String equation,
       {String variable = 'x',
       bool degrees = false,
+      Map<String, double> vars = const {},
       double min = -100,
       double max = 100,
       int steps = 8000}) {
@@ -91,11 +92,11 @@ class Calculator {
     }
 
     FormatException? lastError;
-    double f(double v) {
+        double f(double v) {
       try {
-        final vars = {variable: v};
-        return _Parser(lhs, degrees, vars).parse() -
-            _Parser(rhs, degrees, vars).parse();
+        final all = {...vars, variable: v};
+        return _Parser(lhs, degrees, all).parse() -
+            _Parser(rhs, degrees, all).parse();
       } on FormatException catch (e) {
         lastError = e;
         return double.nan;
@@ -303,12 +304,34 @@ class _Parser {
   }
 
   /// A constant, a variable, or a function call like sin(...).
-  double _named() {
+    static const _functions = {
+    'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'sqrt', 'ln', 'log',
+  };
+
+  /// Reads a run of letters, then keeps only the longest known name at its
+  /// start, so "Asin" becomes A followed by sin, and "Ans" stays one name.
+  String _readName() {
     final start = pos;
     while (pos < s.length && _isLetter(s.codeUnitAt(pos))) {
       pos++;
     }
-    final name = s.substring(start, pos);
+    final run = s.substring(start, pos);
+    for (var len = run.length; len > 0; len--) {
+      final cand = run.substring(0, len);
+      if (vars.containsKey(cand) ||
+          _functions.contains(cand) ||
+          cand == 'pi' ||
+          cand == 'e') {
+        pos = start + len;
+        return cand;
+      }
+    }
+    return run;
+  }
+
+  /// A constant, a variable, or a function call like sin(...).
+  double _named() {
+    final name = _readName();
     if (name == 'pi') return math.pi;
     if (vars.containsKey(name)) return vars[name]!;
     if (name == 'e') return math.e;
@@ -362,7 +385,7 @@ class _Parser {
   /// Converts an angle result to degrees when DEG mode is on.
   double _toAngle(double rad) => degrees ? rad * 180 / math.pi : rad;
 
-  bool _isLetter(int c) => c >= 97 && c <= 122;
+  bool _isLetter(int c) => (c >= 97 && c <= 122) || (c >= 65 && c <= 90);
 
   double _number() {
     _skipSpaces();

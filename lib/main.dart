@@ -40,6 +40,9 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
   String _expression = '';
   String _result = '';
   String? _fraction;
+  double? _ans;
+
+  Map<String, double> get _allVars => {'Ans': _ans ?? 0};
   bool _degrees = false;
   bool _engineering = false;
 
@@ -48,6 +51,7 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
     ['asin(', 'acos(', 'atan(', '×10^'],
     ['ln(', '√(', 'π', 'log('],
     ['x', '!', 'e', 'EQ'],
+    ['Ans', '±'],
   ];
 
   static const _keys = [
@@ -69,17 +73,20 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
         : shown;
   }
 
-  void _calculate() {
+    void _calculate() {
     if (_expression.isEmpty) return;
     _fraction = null;
     try {
       if (_expression.contains('=')) {
-        final roots = Calculator.solve(_expression, degrees: _degrees);
+        final roots = Calculator.solve(_expression,
+            degrees: _degrees, vars: _allVars);
         _result = roots.isEmpty
             ? 'No solution from -100 to 100'
             : _formatRoots(roots);
       } else {
-        final v = Calculator.evaluate(_expression, degrees: _degrees);
+        final v = Calculator.evaluate(_expression,
+            degrees: _degrees, vars: _allVars);
+        _ans = v;
         _fraction = Calculator.toFraction(_expression, v);
         _result = _fmt(v);
       }
@@ -87,6 +94,29 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
       _result = e.message;
       _fraction = null;
     }
+  }
+
+    /// True for "-( ... )" where the first "(" closes at the very end.
+  bool _isWholeNegated() {
+    if (!_expression.startsWith('-(')) return false;
+    var depth = 0;
+    for (var i = 1; i < _expression.length; i++) {
+      if (_expression[i] == '(') depth++;
+      if (_expression[i] == ')') {
+        depth--;
+        if (depth == 0) return i == _expression.length - 1;
+      }
+    }
+    return false;
+  }
+
+  void _negate() {
+    if (_expression.isEmpty) return;
+    _expression = _isWholeNegated()
+        ? _expression.substring(2, _expression.length - 1)
+        : '-($_expression)';
+    _result = '';
+    _fraction = null;
   }
 
   void _onKey(String key) {
@@ -108,6 +138,8 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
           _expression += '=';
           _result = '';
           _fraction = null;
+        case '±':
+          _negate();
         default:
           _expression += key;
           _result = '';

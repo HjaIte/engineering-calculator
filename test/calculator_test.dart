@@ -108,4 +108,15 @@ void main() {
     expect(() => Calculator.solve('x^2=4=5'), throwsFormatException);
     expect(() => Calculator.solve('x+='), throwsFormatException);
   });
+
+    test('Ans and uppercase names', () {
+    expect(Calculator.evaluate('Ans+1', vars: {'Ans': 4}), 5);
+    expect(Calculator.evaluate('2Ans', vars: {'Ans': 4}), 8);
+    expect(Calculator.evaluate('Asin(30)', degrees: true, vars: {'A': 2}),
+        closeTo(1, 1e-12));
+    expect(Calculator.evaluate('xsin(30)', degrees: true, vars: {'x': 4}),
+        closeTo(2, 1e-12));
+    expect(() => Calculator.evaluate('B+1', vars: {'A': 1}),
+        throwsFormatException);
+  });
 }
