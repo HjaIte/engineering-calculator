@@ -3,6 +3,12 @@ import 'calculator.dart';
 
 void main() => runApp(const CalculatorApp());
 
+class _HistoryEntry {
+  const _HistoryEntry(this.expression, this.result);
+  final String expression;
+  final String result;
+}
+
 class CalculatorApp extends StatelessWidget {
   const CalculatorApp({super.key});
 
@@ -11,7 +17,7 @@ class CalculatorApp extends StatelessWidget {
     return MaterialApp(
       title: 'Engineering Calculator',
       debugShowCheckedModeBanner: false,
-            theme: ThemeData(
+      theme: ThemeData(
         useMaterial3: true,
         scaffoldBackgroundColor: const Color(0xFF0B0B0D),
         colorScheme: ColorScheme.fromSeed(
@@ -41,20 +47,21 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
   String _result = '';
   String? _fraction;
   double? _ans;
-
-  final Map<String, double> _stored = {};
-  static const _varNames = ['A', 'B', 'C', 'D', 'E', 'F'];
-
-  Map<String, double> get _allVars => {..._stored, 'Ans': _ans ?? 0};
   bool _degrees = false;
   bool _engineering = false;
 
-      static const _sciKeys = [
+  final Map<String, double> _stored = {};
+  final List<_HistoryEntry> _history = [];
+  static const _varNames = ['A', 'B', 'C', 'D', 'E', 'F'];
+
+  Map<String, double> get _allVars => {..._stored, 'Ans': _ans ?? 0};
+
+  static const _sciKeys = [
     ['sin(', 'cos(', 'tan(', '^'],
     ['asin(', 'acos(', 'atan(', '×10^'],
     ['ln(', '√(', 'π', 'log('],
     ['x', '!', 'e', 'EQ'],
-    ['Ans', '±', 'VAR'],
+    ['Ans', '±', 'VAR', 'HIST'],
   ];
 
   static const _keys = [
@@ -65,7 +72,9 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
     ['0', '.', '⌫', '='],
   ];
 
-    String _fmt(double v) =>
+  static const _arcKeys = {'asin(', 'acos(', 'atan('};
+
+  String _fmt(double v) =>
       _engineering ? Calculator.formatEngineering(v) : Calculator.format(v);
 
   String _formatRoots(List<double> roots) {
@@ -76,13 +85,21 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
         : shown;
   }
 
-    void _calculate() {
+  void _addHistory() {
+    final shown = _fraction != null
+        ? '$_fraction ≈ $_result'
+        : _result.replaceAll('\n', ', ');
+    _history.insert(0, _HistoryEntry(_expression, shown));
+    if (_history.length > 100) _history.removeLast();
+  }
+
+  void _calculate({bool record = true}) {
     if (_expression.isEmpty) return;
     _fraction = null;
     try {
       if (_expression.contains('=')) {
-        final roots = Calculator.solve(_expression,
-            degrees: _degrees, vars: _allVars);
+        final roots =
+            Calculator.solve(_expression, degrees: _degrees, vars: _allVars);
         _result = roots.isEmpty
             ? 'No solution from -100 to 100'
             : _formatRoots(roots);
@@ -93,13 +110,14 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
         _fraction = Calculator.toFraction(_expression, v);
         _result = _fmt(v);
       }
+      if (record) _addHistory();
     } on FormatException catch (e) {
       _result = e.message;
       _fraction = null;
     }
   }
 
-    /// True for "-( ... )" where the first "(" closes at the very end.
+  /// True for "-( ... )" where the first "(" closes at the very end.
   bool _isWholeNegated() {
     if (!_expression.startsWith('-(')) return false;
     var depth = 0;
@@ -122,7 +140,7 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
     _fraction = null;
   }
 
-    void _showVariables() {
+  void _showVariables() {
     showModalBottomSheet<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -172,9 +190,73 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
     );
   }
 
+  void _showHistory() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) => SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(ctx).size.height * 0.6,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ListTile(
+                  title: const Text('History', style: TextStyle(fontSize: 20)),
+                  trailing: TextButton(
+                    onPressed: _history.isEmpty
+                        ? null
+                        : () {
+                            setState(_history.clear);
+                            setSheet(() {});
+                          },
+                    child: const Text('Clear'),
+                  ),
+                ),
+                if (_history.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.all(24),
+                    child: Text('No calculations yet'),
+                  )
+                else
+                  Flexible(
+                    child: ListView.builder(
+                      shrinkWrap: true,
+                      itemCount: _history.length,
+                      itemBuilder: (_, i) {
+                        final h = _history[i];
+                        return ListTile(
+                          title: Text(h.expression),
+                          subtitle: Text(h.result),
+                          onTap: () {
+                            Navigator.pop(ctx);
+                            setState(() {
+                              _expression = h.expression;
+                              _result = '';
+                              _fraction = null;
+                            });
+                          },
+                        );
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   void _onKey(String key) {
-        if (key == 'VAR') {
+    if (key == 'VAR') {
       _showVariables();
+      return;
+    }
+    if (key == 'HIST') {
+      _showHistory();
       return;
     }
     setState(() {
@@ -204,7 +286,6 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
       }
     });
   }
-    static const _arcKeys = {'asin(', 'acos(', 'atan('};
 
   String _label(String key) {
     switch (key) {
@@ -216,14 +297,15 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
         return 'tan⁻¹';
       case '×10^':
         return '×10ˣ';
-            case 'EQ':
+      case 'EQ':
         return '=';
       case '=':
         return 'Enter';
     }
     return key.length > 1 ? key.replaceAll('(', '') : key;
   }
-    Widget _buildKey(String key, {double height = 64, bool scientific = false}) {
+
+  Widget _buildKey(String key, {double height = 64, bool scientific = false}) {
     final scheme = Theme.of(context).colorScheme;
     final isOperator = '÷×-+='.contains(key) && key.length == 1;
     final isArc = _arcKeys.contains(key);
@@ -267,7 +349,7 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
           ),
           child: Text(
             _label(key),
-                        style: TextStyle(
+            style: TextStyle(
               fontSize: key == '=' ? 20 : (scientific ? 20 : 26),
             ),
           ),
@@ -282,15 +364,18 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          Text(_fraction!, style: TextStyle(fontSize: 32, color: scheme.primary)),
+          Text(_fraction!,
+              style: TextStyle(fontSize: 32, color: scheme.primary)),
           Text('≈ $_result',
               style: TextStyle(fontSize: 22, color: scheme.onSurfaceVariant)),
         ],
       );
     }
-        return Text(_result,
-        textAlign: TextAlign.end,
-        style: TextStyle(fontSize: 28, color: scheme.primary));
+    return Text(
+      _result,
+      textAlign: TextAlign.end,
+      style: TextStyle(fontSize: 28, color: scheme.primary),
+    );
   }
 
   @override
@@ -308,7 +393,7 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
                     label: Text(_degrees ? 'DEG' : 'RAD'),
                     onPressed: () => setState(() {
                       _degrees = !_degrees;
-                      if (_result.isNotEmpty) _calculate();
+                      if (_result.isNotEmpty) _calculate(record: false);
                     }),
                   ),
                   const SizedBox(width: 8),
@@ -316,13 +401,13 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
                     label: Text(_engineering ? 'ENG' : 'NORM'),
                     onPressed: () => setState(() {
                       _engineering = !_engineering;
-                      if (_result.isNotEmpty) _calculate();
+                      if (_result.isNotEmpty) _calculate(record: false);
                     }),
                   ),
                 ],
               ),
             ),
-                        Expanded(
+            Expanded(
               child: Align(
                 alignment: Alignment.bottomRight,
                 child: SingleChildScrollView(
