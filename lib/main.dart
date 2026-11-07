@@ -50,6 +50,7 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
   double? _ans;
   bool _degrees = false;
   bool _engineering = false;
+  bool _sciOpen = false;
 
   final Map<String, double> _stored = {};
   final List<_HistoryEntry> _history = [];
@@ -57,9 +58,10 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
 
   Map<String, double> get _allVars => {..._stored, 'Ans': _ans ?? 0};
 
+  // Arc functions on top, as requested.
   static const _sciKeys = [
-    ['sin(', 'cos(', 'tan(', '^'],
     ['asin(', 'acos(', 'atan(', '×10^'],
+    ['sin(', 'cos(', 'tan(', '^'],
     ['ln(', '√(', 'π', 'log('],
     ['x', '!', 'e', 'EQ'],
     ['Ans', '±', 'VAR', 'HIST'],
@@ -108,12 +110,11 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
         final v = Calculator.evaluate(_expression,
             degrees: _degrees, vars: _allVars);
         _ans = v;
-               final exact = Calculator.evaluateExact(_expression);
-        _fraction = (exact != null &&
-                !exact.isInteger &&
-                _expression.contains('÷'))
-            ? exact.toString()
-            : null;
+        final exact = Calculator.evaluateExact(_expression);
+        _fraction =
+            (exact != null && !exact.isInteger && _expression.contains('÷'))
+                ? exact.toString()
+                : null;
         _result = _fmt(v);
       }
       if (record) _addHistory();
@@ -144,6 +145,21 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
         : '-($_expression)';
     _result = '';
     _fraction = null;
+  }
+
+  void _openGraph() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => GraphScreen(
+          initialExpression:
+              _expression.contains('x') && !_expression.contains('=')
+                  ? _expression
+                  : '',
+          degrees: _degrees,
+          vars: _allVars,
+        ),
+      ),
+    );
   }
 
   void _showVariables() {
@@ -251,21 +267,6 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
               ],
             ),
           ),
-        ),
-      ),
-    );
-  }
-
-    void _openGraph() {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => GraphScreen(
-          initialExpression:
-              _expression.contains('x') && !_expression.contains('=')
-                  ? _expression
-                  : '',
-          degrees: _degrees,
-          vars: _allVars,
         ),
       ),
     );
@@ -399,41 +400,81 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
     );
   }
 
+  Widget _topBar(ColorScheme scheme) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 8, 16, 0),
+      child: Row(
+        children: [
+          IconButton(
+            tooltip: 'Graph',
+            icon: const Icon(Icons.show_chart),
+            color: scheme.primary,
+            onPressed: _openGraph,
+          ),
+          const Spacer(),
+          ActionChip(
+            label: Text(_degrees ? 'DEG' : 'RAD'),
+            onPressed: () => setState(() {
+              _degrees = !_degrees;
+              if (_result.isNotEmpty) _calculate(record: false);
+            }),
+          ),
+          const SizedBox(width: 8),
+          ActionChip(
+            label: Text(_engineering ? 'ENG' : 'NORM'),
+            onPressed: () => setState(() {
+              _engineering = !_engineering;
+              if (_result.isNotEmpty) _calculate(record: false);
+            }),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _sciToggle(ColorScheme scheme) {
+    return InkWell(
+      onTap: () => setState(() => _sciOpen = !_sciOpen),
+      child: SizedBox(
+        height: 32,
+        width: double.infinity,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              _sciOpen ? Icons.keyboard_arrow_down : Icons.keyboard_arrow_up,
+              color: scheme.primary,
+            ),
+            const SizedBox(width: 4),
+            Text('Scientific',
+                style: TextStyle(color: scheme.primary, fontSize: 13)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _sciPanel() {
+    return Column(
+      children: [
+        for (final row in _sciKeys)
+          Row(children: [
+            for (final key in row)
+              Expanded(child: _buildKey(key, height: 38, scientific: true)),
+          ]),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final keyHeight = _sciOpen ? 50.0 : 70.0;
     return Scaffold(
       body: SafeArea(
         child: Column(
           children: [
-                        Padding(
-              padding: const EdgeInsets.fromLTRB(8, 8, 16, 0),
-              child: Row(
-                children: [
-                  IconButton(
-                    tooltip: 'Graph',
-                    icon: const Icon(Icons.show_chart),
-                    color: Theme.of(context).colorScheme.primary,
-                    onPressed: _openGraph,
-                  ),
-                  const Spacer(),
-                  ActionChip(
-                    label: Text(_degrees ? 'DEG' : 'RAD'),
-                    onPressed: () => setState(() {
-                      _degrees = !_degrees;
-                      if (_result.isNotEmpty) _calculate(record: false);
-                    }),
-                  ),
-                  const SizedBox(width: 8),
-                  ActionChip(
-                    label: Text(_engineering ? 'ENG' : 'NORM'),
-                    onPressed: () => setState(() {
-                      _engineering = !_engineering;
-                      if (_result.isNotEmpty) _calculate(record: false);
-                    }),
-                  ),
-                ],
-              ),
-            ),
+            _topBar(scheme),
             Expanded(
               child: Align(
                 alignment: Alignment.bottomRight,
@@ -456,14 +497,19 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
                 ),
               ),
             ),
-            for (final row in _sciKeys)
-              Row(children: [
-                for (final key in row)
-                  Expanded(child: _buildKey(key, height: 48, scientific: true)),
-              ]),
+            _sciToggle(scheme),
+            AnimatedSize(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeInOut,
+              alignment: Alignment.topCenter,
+              child: _sciOpen
+                  ? _sciPanel()
+                  : const SizedBox(width: double.infinity),
+            ),
             for (final row in _keys)
               Row(children: [
-                for (final key in row) Expanded(child: _buildKey(key)),
+                for (final key in row)
+                  Expanded(child: _buildKey(key, height: keyHeight)),
               ]),
           ],
         ),
