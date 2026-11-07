@@ -176,4 +176,39 @@ void main() {
     expect(FunctionPlot('x+').problem(-10, 10), isNotNull);
     expect(FunctionPlot('x^2').problem(-10, 10), isNull);
   });
+
+  test('graph: intersections', () {
+    final f = FunctionPlot('x^2');
+    final g = FunctionPlot('x+2', index: 1);
+    final p = f.intersections(g, -10, 10);
+    expect(p.map((e) => e.x).toList(), [closeTo(-1, 1e-6), closeTo(2, 1e-6)]);
+    expect(p.map((e) => e.y).toList(), [closeTo(1, 1e-6), closeTo(4, 1e-6)]);
+    expect(p.first.curve, 0);
+    expect(p.first.other, 1);
+
+    final s = FunctionPlot('sin(x)')
+        .intersections(FunctionPlot('cos(x)', index: 1), 0, 7);
+    expect(s.map((e) => e.x).toList(),
+        [closeTo(math.pi / 4, 1e-6), closeTo(5 * math.pi / 4, 1e-6)]);
+
+    // Parallel lines never meet.
+    expect(FunctionPlot('x').intersections(FunctionPlot('x+1', index: 1), -10, 10),
+        isEmpty);
+
+    // Tangent: x^2 only touches the x-axis.
+    final t = FunctionPlot('x^2').intersections(FunctionPlot('0', index: 1), -5, 5);
+    expect(t.length, 1);
+    expect(t.single.x, closeTo(0, 1e-6));
+  });
+
+  test('graph: integral', () {
+    expect(FunctionPlot('x^2').integrate(0, 3), closeTo(9, 1e-9));
+    expect(FunctionPlot('sin(x)').integrate(0, math.pi), closeTo(2, 1e-9));
+    expect(FunctionPlot('1÷x').integrate(1, math.e), closeTo(1, 1e-9));
+    expect(FunctionPlot('x').integrate(2, 0), closeTo(-2, 1e-9));
+    expect(FunctionPlot('x').integrate(1, 1), 0);
+    expect(() => FunctionPlot('1÷x').integrate(-1, 1), throwsFormatException);
+    expect(() => FunctionPlot('sqrt(x)').integrate(-1, 1), throwsFormatException);
+  });
+
 }

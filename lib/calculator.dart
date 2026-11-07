@@ -596,23 +596,32 @@ class _RationalParser {
   }
 }
 
-enum PointKind { root, min, max, yIntercept }
+enum PointKind { root, min, max, yIntercept, intersection }
 
 class PlotPoint {
-  const PlotPoint(this.x, this.y, this.kind);
+  const PlotPoint(this.x, this.y, this.kind, {this.curve = 0, this.other});
+
   final double x;
   final double y;
   final PointKind kind;
+
+  /// Which function this point belongs to (0 = f1).
+  final int curve;
+
+  /// For intersections: the second function.
+  final int? other;
 }
 
 /// A function of x, ready for plotting and analysis.
 class FunctionPlot {
-  FunctionPlot(String expression, {this.degrees = false, this.vars = const {}})
+  FunctionPlot(String expression,
+      {this.degrees = false, this.vars = const {}, this.index = 0})
       : _src = Calculator._normalize(expression.replaceAll('X', 'x'));
 
   final String _src;
   final bool degrees;
   final Map<String, double> vars;
+  final int index;
   FormatException? lastError;
 
   /// f(x), or NaN where the function is undefined.
@@ -647,16 +656,20 @@ class FunctionPlot {
       final ya = ys[i], yb = ys[i + 1];
       if (ya.isNaN) continue;
       if (ya == 0) {
-        roots.add(PlotPoint(xs[i], 0, PointKind.root));
+        if (i == 0 || ys[i - 1] != 0) {
+          roots.add(PlotPoint(xs[i], 0, PointKind.root, curve: index));
+        }
       } else if (!yb.isNaN && ya.sign * yb.sign < 0) {
         final r = Calculator._bisect(at, xs[i], xs[i + 1]);
         // A real root is far smaller than the samples; a pole (1/x) is not.
         if (at(r).abs() <= math.min(ya.abs(), yb.abs())) {
-          roots.add(PlotPoint(r, 0, PointKind.root));
+          roots.add(PlotPoint(r, 0, PointKind.root, curve: index));
         }
       }
     }
-    if (ys.last == 0) roots.add(PlotPoint(xs.last, 0, PointKind.root));
+    if (ys.last == 0 && ys[steps - 1] != 0) {
+      roots.add(PlotPoint(xs.last, 0, PointKind.root, curve: index));
+    }
 
     // Local extrema.
     for (var i = 1; i < steps; i++) {
@@ -669,11 +682,12 @@ class FunctionPlot {
       if (gap < 1e-12 * (1 + b.abs())) continue; // floating point noise
       final x = _refine(xs[i - 1], xs[i + 1], isMax);
       final y = at(x);
-      if (y.isNaN || (y - b).abs() > gap + 1e-12) continue; // a pole, not a peak
+      if (y.isNaN || (y - b).abs() > gap + 1e-12) continue; // a pole
       if (y.abs() < 1e-9) {
-        roots.add(PlotPoint(x, 0, PointKind.root)); // touching root, like x^2
+        roots.add(PlotPoint(x, 0, PointKind.root, curve: index)); // touching
       } else {
-        extrema.add(PlotPoint(x, y, isMax ? PointKind.max : PointKind.min));
+        extrema.add(PlotPoint(x, y, isMax ? PointKind.max : PointKind.min,
+            curve: index));
       }
     }
 
@@ -687,10 +701,82 @@ class FunctionPlot {
     final out = [...uniq, ...extrema];
     if (xMin <= 0 && xMax >= 0 && !uniq.any((r) => r.x.abs() < 1e-9)) {
       final y0 = at(0);
-      if (y0.isFinite) out.add(PlotPoint(0, y0, PointKind.yIntercept));
+      if (y0.isFinite) {
+        out.add(PlotPoint(0, y0, PointKind.yIntercept, curve: index));
+      }
     }
     out.sort((a, b) => a.x.compareTo(b.x));
     return out;
+  }
+
+  /// Points where this function meets [other] inside [xMin, xMax].
+  List<PlotPoint> intersections(FunctionPlot other, double xMin, double xMax,
+      {int steps = 1200}) {
+    double d(double x) => at(x) - other.at(x);
+    final h = (xMax - xMin) / steps;
+    final xs = [for (var i = 0; i <= steps; i++) xMin + i * h];
+    final ys = [for (final x in xs) d(x)];
+    final found = <double>[];
+
+    // Crossings: the difference changes sign.
+    for (var i = 0; i < steps; i++) {
+      final ya = ys[i], yb = ys[i + 1];
+      if (ya.isNaN) continue;
+      if (ya == 0) {
+        if (i == 0 || ys[i - 1] != 0) found.add(xs[i]);
+      } else if (!yb.isNaN && ya.sign * yb.sign < 0) {
+        final r = Calculator._bisect(d, xs[i], xs[i + 1]);
+        if (d(r).abs() <= math.min(ya.abs(), yb.abs())) found.add(r);
+      }
+    }
+    if (ys.last == 0 && ys[steps - 1] != 0) found.add(xs.last);
+
+    // Tangent curves: the difference touches zero without changing sign.
+    for (var i = 1; i < steps; i++) {
+      final a = ys[i - 1], b = ys[i], c = ys[i + 1];
+      if (a.isNaN || b.isNaN || c.isNaN || b == 0) continue;
+      if (a.sign == b.sign &&
+          b.sign == c.sign &&
+          b.abs() < a.abs() &&
+          b.abs() <= c.abs()) {
+        final r = Calculator._minimize(d, xs[i - 1], xs[i + 1]);
+        if (d(r).abs() < 1e-9) found.add(r);
+      }
+    }
+
+    found.sort();
+    final out = <PlotPoint>[];
+    final tol = 1e-6 * (xMax - xMin);
+    double? last;
+    for (final x in found) {
+      if (last != null && x - last <= tol) continue;
+      last = x;
+      final y = at(x);
+      if (y.isFinite) {
+        out.add(PlotPoint(x, y, PointKind.intersection,
+            curve: index, other: other.index));
+      }
+    }
+    return out;
+  }
+
+  /// Definite integral from [a] to [b] (Simpson's rule).
+  /// Throws FormatException if the function is undefined or blows up.
+  double integrate(double a, double b, {int n = 4000}) {
+    if (a == b) return 0;
+    final h = (b - a) / n;
+    var sum = 0.0;
+    for (var i = 0; i <= n; i++) {
+      final y = at(a + i * h);
+      if (!y.isFinite) {
+        throw FormatException(
+            lastError?.message ?? 'Function is undefined on this interval');
+      }
+      if (y.abs() > 1e12) throw const FormatException('Integral diverges');
+      final w = (i == 0 || i == n) ? 1 : (i.isOdd ? 4 : 2);
+      sum += w * y;
+    }
+    return sum * h / 3;
   }
 
   double _refine(double a, double b, bool maximize) {
