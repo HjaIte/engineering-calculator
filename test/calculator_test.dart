@@ -119,4 +119,10 @@ void main() {
     expect(() => Calculator.evaluate('B+1', vars: {'A': 1}),
         throwsFormatException);
   });
+
+    test('stored variables', () {
+    expect(Calculator.evaluate('A+B', vars: {'A': 2, 'B': 3}), 5);
+    expect(Calculator.evaluate('2A', vars: {'A': 2.5}), 5);
+    expect(Calculator.solve('A×x=6', vars: {'A': 2}), [closeTo(3, 1e-9)]);
+  });
 }

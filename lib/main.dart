@@ -42,7 +42,10 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
   String? _fraction;
   double? _ans;
 
-  Map<String, double> get _allVars => {'Ans': _ans ?? 0};
+  final Map<String, double> _stored = {};
+  static const _varNames = ['A', 'B', 'C', 'D', 'E', 'F'];
+
+  Map<String, double> get _allVars => {..._stored, 'Ans': _ans ?? 0};
   bool _degrees = false;
   bool _engineering = false;
 
@@ -51,7 +54,7 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
     ['asin(', 'acos(', 'atan(', '×10^'],
     ['ln(', '√(', 'π', 'log('],
     ['x', '!', 'e', 'EQ'],
-    ['Ans', '±'],
+    ['Ans', '±', 'VAR'],
   ];
 
   static const _keys = [
@@ -119,7 +122,61 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
     _fraction = null;
   }
 
+    void _showVariables() {
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) => SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const ListTile(
+                title: Text('Variables', style: TextStyle(fontSize: 20)),
+                subtitle: Text('Tap to insert · long-press to clear'),
+              ),
+              for (final name in _varNames)
+                ListTile(
+                  title: Text(
+                    '$name = ${_stored.containsKey(name) ? _fmt(_stored[name]!) : '—'}',
+                  ),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    setState(() {
+                      _expression += name;
+                      _result = '';
+                      _fraction = null;
+                    });
+                  },
+                  onLongPress: () {
+                    setState(() {
+                      _stored.remove(name);
+                    });
+                    setSheet(() {});
+                  },
+                  trailing: TextButton(
+                    onPressed: _ans == null
+                        ? null
+                        : () {
+                            setState(() {
+                              _stored[name] = _ans!;
+                            });
+                            setSheet(() {});
+                          },
+                    child: const Text('Store Ans'),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   void _onKey(String key) {
+        if (key == 'VAR') {
+      _showVariables();
+      return;
+    }
     setState(() {
       switch (key) {
         case 'C':
