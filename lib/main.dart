@@ -107,7 +107,12 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
         final v = Calculator.evaluate(_expression,
             degrees: _degrees, vars: _allVars);
         _ans = v;
-        _fraction = Calculator.toFraction(_expression, v);
+               final exact = Calculator.evaluateExact(_expression);
+        _fraction = (exact != null &&
+                !exact.isInteger &&
+                _expression.contains('÷'))
+            ? exact.toString()
+            : null;
         _result = _fmt(v);
       }
       if (record) _addHistory();

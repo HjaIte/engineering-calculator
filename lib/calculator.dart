@@ -3,9 +3,20 @@ import 'dart:math' as math;
 class Calculator {
   /// Evaluates an expression like "2+3×4" or "sin(30)+√(16)".
   /// Throws FormatException on bad input.
-    static double evaluate(String input,
-      {bool degrees = false, Map<String, double> vars = const {}}) {
+  static double evaluate(String input,
+    {bool degrees = false, Map<String, double> vars = const {}}) {
     return _Parser(_normalize(input), degrees, vars).parse();
+  }
+    /// Exact result as a fraction, or null if the expression can't be done
+  /// exactly (functions, constants, variables, roots, huge numbers).
+  static Rational? evaluateExact(String input) {
+    try {
+      return _RationalParser(_normalize(input)).parse();
+    } on _NotExact {
+      return null;
+    } on FormatException {
+      return null;
+    }
   }
 
   static String _normalize(String input) => input
@@ -38,40 +49,6 @@ class Calculator {
     final s = _stripZeros(m.toStringAsPrecision(sig));
     if (exp == 0) return s;
     return '$s×10${_superscript(exp)}';
-  }
-
-  /// Returns the lowest-terms fraction (e.g. "3/4") if the expression
-  /// contains a division and no functions, and the result isn't an integer.
-  /// Otherwise returns null.
-  static String? toFraction(String input, double v,
-      {int maxDenominator = 100000}) {
-    if (!input.contains('÷')) return null;
-    if (RegExp(r'[a-zπ√]').hasMatch(input)) return null;
-    if (v == v.roundToDouble() || v.abs() > 1e9) return null;
-
-    final neg = v < 0;
-    final x = v.abs();
-    // Continued fraction expansion; the result is automatically in lowest terms.
-    int h0 = 0, h1 = 1, k0 = 1, k1 = 0;
-    var r = x;
-    for (var i = 0; i < 40; i++) {
-      final a = r.floor();
-      final h2 = a * h1 + h0;
-      final k2 = a * k1 + k0;
-      if (k2 > maxDenominator) return null;
-      h0 = h1;
-      h1 = h2;
-      k0 = k1;
-      k1 = k2;
-      if ((x - h1 / k1).abs() <= 1e-12 * x) {
-        if (k1 == 1) return null;
-        return '${neg ? '-' : ''}$h1/$k1';
-      }
-      final frac = r - a;
-      if (frac < 1e-15) break;
-      r = 1 / frac;
-    }
-    return null;
   }
 
     /// Solves an equation like "x^2=4" for x by scanning [min, max] for roots.
@@ -406,6 +383,201 @@ class _Parser {
       throw const FormatException('Invalid number');
     }
     return v;
+  }
+
+  bool _eat(String c) {
+    _skipSpaces();
+    if (pos < s.length && s[pos] == c) {
+      pos++;
+      return true;
+    }
+    return false;
+  }
+
+  void _skipSpaces() {
+    while (pos < s.length && s[pos] == ' ') {
+      pos++;
+    }
+  }
+}
+
+/// An exact fraction in lowest terms. The denominator is always positive.
+class Rational {
+  Rational._(this.numerator, this.denominator);
+
+  factory Rational(BigInt n, [BigInt? d]) {
+    var num = n;
+    var den = d ?? BigInt.one;
+    if (den == BigInt.zero) {
+      throw const FormatException('Cannot divide by zero');
+    }
+    if (den.isNegative) {
+      num = -num;
+      den = -den;
+    }
+    final g = num.gcd(den);
+    if (g > BigInt.one) {
+      num = num ~/ g;
+      den = den ~/ g;
+    }
+    return Rational._(num, den);
+  }
+
+  final BigInt numerator;
+  final BigInt denominator;
+
+  bool get isInteger => denominator == BigInt.one;
+
+  Rational operator +(Rational o) => Rational(
+      numerator * o.denominator + o.numerator * denominator,
+      denominator * o.denominator);
+
+  Rational operator -(Rational o) => Rational(
+      numerator * o.denominator - o.numerator * denominator,
+      denominator * o.denominator);
+
+  Rational operator *(Rational o) =>
+      Rational(numerator * o.numerator, denominator * o.denominator);
+
+  Rational operator /(Rational o) =>
+      Rational(numerator * o.denominator, denominator * o.numerator);
+
+  Rational operator -() => Rational._(-numerator, denominator);
+
+  Rational pow(int e) {
+    if (e >= 0) return Rational._(numerator.pow(e), denominator.pow(e));
+    return Rational(denominator.pow(-e), numerator.pow(-e));
+  }
+
+  @override
+  String toString() => isInteger ? '$numerator' : '$numerator/$denominator';
+}
+
+class _NotExact implements Exception {
+  const _NotExact();
+}
+
+/// Same grammar as _Parser, but with exact fractions. Anything it can't do
+/// exactly (letters, non-integer powers, huge values) throws _NotExact.
+class _RationalParser {
+  _RationalParser(this.s);
+
+  final String s;
+  int pos = 0;
+
+  Rational parse() {
+    final v = _expression();
+    _skipSpaces();
+    if (pos < s.length) throw const _NotExact();
+    return v;
+  }
+
+  Rational _expression() {
+    var v = _term();
+    while (true) {
+      if (_eat('+')) {
+        v = _check(v + _term());
+      } else if (_eat('-')) {
+        v = _check(v - _term());
+      } else {
+        return v;
+      }
+    }
+  }
+
+  Rational _term() {
+    var v = _unary();
+    while (true) {
+      if (_eat('*')) {
+        v = _check(v * _unary());
+      } else if (_eat('/')) {
+        v = _check(v / _unary());
+      } else if (_startsParen()) {
+        v = _check(v * _unary()); // implicit: 2(1÷2)
+      } else {
+        return v;
+      }
+    }
+  }
+
+  bool _startsParen() {
+    _skipSpaces();
+    return pos < s.length && s[pos] == '(';
+  }
+
+  Rational _unary() {
+    if (_eat('-')) return -_unary();
+    if (_eat('+')) return _unary();
+    return _power();
+  }
+
+  Rational _power() {
+    final base = _postfix();
+    if (_eat('^')) {
+      final e = _unary();
+      if (!e.isInteger || e.numerator.abs() > BigInt.from(1000)) {
+        throw const _NotExact();
+      }
+      return _check(base.pow(e.numerator.toInt()));
+    }
+    return base;
+  }
+
+  Rational _postfix() {
+    var v = _primary();
+    while (_eat('!')) {
+      if (!v.isInteger ||
+          v.numerator.isNegative ||
+          v.numerator > BigInt.from(170)) {
+        throw const _NotExact();
+      }
+      var r = BigInt.one;
+      for (var i = 2; i <= v.numerator.toInt(); i++) {
+        r *= BigInt.from(i);
+      }
+      v = Rational(r);
+    }
+    return v;
+  }
+
+  Rational _primary() {
+    _skipSpaces();
+    if (_eat('(')) {
+      final v = _expression();
+      if (!_eat(')')) throw const _NotExact();
+      return v;
+    }
+    return _number();
+  }
+
+  /// "0.25" becomes 25/100 exactly, with no double involved.
+  Rational _number() {
+    _skipSpaces();
+    final start = pos;
+    while (pos < s.length) {
+      final c = s.codeUnitAt(pos);
+      if ((c >= 48 && c <= 57) || c == 46) {
+        pos++;
+      } else {
+        break;
+      }
+    }
+    final text = s.substring(start, pos);
+    final parts = text.split('.');
+    if (text.isEmpty || text == '.' || parts.length > 2) {
+      throw const _NotExact();
+    }
+    final whole = parts[0].isEmpty ? '0' : parts[0];
+    final frac = parts.length == 2 ? parts[1] : '';
+    return Rational(
+        BigInt.parse(whole + frac), BigInt.from(10).pow(frac.length));
+  }
+
+  Rational _check(Rational r) {
+    if (r.numerator.bitLength > 2000 || r.denominator.bitLength > 2000) {
+      throw const _NotExact();
+    }
+    return r;
   }
 
   bool _eat(String c) {

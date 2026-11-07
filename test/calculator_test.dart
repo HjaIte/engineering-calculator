@@ -32,7 +32,7 @@ void main() {
     expect(() => Calculator.evaluate('(2+3'), throwsFormatException);
   });
 
-    test('functions', () {
+  test('functions', () {
     expect(Calculator.evaluate('2^3'), 8);
     expect(Calculator.evaluate('sqrt(16)'), 4);
     expect(Calculator.evaluate('ln(1)'), 0);
@@ -50,13 +50,7 @@ void main() {
     expect(Calculator.formatEngineering(5), '5');
   });
 
-  test('fractions', () {
-    expect(Calculator.toFraction('1÷3', 1 / 3), '1/3');
-    expect(Calculator.toFraction('3÷6+1÷4', 0.75), '3/4');
-    expect(Calculator.toFraction('2+3', 5), null);
-    expect(Calculator.toFraction('sqrt(2)÷2', 0.7071067811865476), null);
-  });
-    test('inverse trig', () {
+  test('inverse trig', () {
     expect(Calculator.evaluate('asin(1)', degrees: true), closeTo(90, 1e-9));
     expect(Calculator.evaluate('acos(0)', degrees: true), closeTo(90, 1e-9));
     expect(Calculator.evaluate('atan(1)', degrees: true), closeTo(45, 1e-9));
@@ -70,7 +64,7 @@ void main() {
     expect(Calculator.evaluate('2.5×10^-3'), closeTo(0.0025, 1e-15));
   });
 
-    test('factorial', () {
+  test('factorial', () {
     expect(Calculator.evaluate('5!'), 120);
     expect(Calculator.evaluate('0!'), 1);
     expect(Calculator.evaluate('2^3!'), 64);
@@ -109,7 +103,7 @@ void main() {
     expect(() => Calculator.solve('x+='), throwsFormatException);
   });
 
-    test('Ans and uppercase names', () {
+  test('Ans and uppercase names', () {
     expect(Calculator.evaluate('Ans+1', vars: {'Ans': 4}), 5);
     expect(Calculator.evaluate('2Ans', vars: {'Ans': 4}), 8);
     expect(Calculator.evaluate('Asin(30)', degrees: true, vars: {'A': 2}),
@@ -120,9 +114,31 @@ void main() {
         throwsFormatException);
   });
 
-    test('stored variables', () {
+  test('stored variables', () {
     expect(Calculator.evaluate('A+B', vars: {'A': 2, 'B': 3}), 5);
     expect(Calculator.evaluate('2A', vars: {'A': 2.5}), 5);
     expect(Calculator.solve('A×x=6', vars: {'A': 2}), [closeTo(3, 1e-9)]);
+  });
+
+  test('exact fractions', () {
+    expect(Calculator.evaluateExact('1÷3+1÷6').toString(), '1/2');
+    expect(Calculator.evaluateExact('3÷6+1÷4').toString(), '3/4');
+    expect(Calculator.evaluateExact('0.1+0.2').toString(), '3/10');
+    expect(Calculator.evaluateExact('(2÷3)^3').toString(), '8/27');
+    expect(Calculator.evaluateExact('2^-2').toString(), '1/4');
+    expect(Calculator.evaluateExact('-1÷2').toString(), '-1/2');
+    expect(Calculator.evaluateExact('1÷7+1÷11').toString(), '18/77');
+    expect(Calculator.evaluateExact('5!÷4!').toString(), '5');
+    expect(Calculator.evaluateExact('2(1÷2)').toString(), '1');
+    expect(Calculator.evaluateExact('4÷2').toString(), '2');
+  });
+
+  test('exact falls back to null', () {
+    expect(Calculator.evaluateExact('sqrt(2)'), isNull);
+    expect(Calculator.evaluateExact('2π'), isNull);
+    expect(Calculator.evaluateExact('4^0.5'), isNull);
+    expect(Calculator.evaluateExact('1÷0'), isNull);
+    expect(Calculator.evaluateExact('2+'), isNull);
+    expect(Calculator.evaluateExact('x+1'), isNull);
   });
 }
