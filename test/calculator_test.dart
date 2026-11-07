@@ -211,4 +211,92 @@ void main() {
     expect(() => FunctionPlot('sqrt(x)').integrate(-1, 1), throwsFormatException);
   });
 
+    test('abs and exp (real)', () {
+    expect(Calculator.evaluate('abs(-3)'), 3);
+    expect(Calculator.evaluate('exp(1)'), closeTo(2.718281828, 1e-9));
+    expect(() => Calculator.evaluate('2i'), throwsFormatException);
+  });
+
+  test('complex arithmetic', () {
+    void check(String expr, double re, double im, {bool deg = false}) {
+      final z = Calculator.evaluateComplex(expr, degrees: deg);
+      expect(z.re, closeTo(re, 1e-9), reason: expr);
+      expect(z.im, closeTo(im, 1e-9), reason: expr);
+    }
+
+    check('i^2', -1, 0);
+    check('(1+2i)(3-i)', 5, 5);
+    check('(3+4i)÷(1-2i)', -1, 2);
+    check('sqrt(-4)', 0, 2);
+    check('e^(iπ)', -1, 0);
+    check('ln(-1)', 0, math.pi);
+    check('abs(3+4i)', 5, 0);
+    check('conj(2+3i)', 2, -3);
+    check('re(2+3i)', 2, 0);
+    check('im(2+3i)', 3, 0);
+    check('sin(i)', 0, 1.1752011936);
+    check('asin(2)', math.pi / 2, -1.3169578969);
+    check('2(1+i)^2', 0, 4);
+    check('5∠90', 0, 5, deg: true);
+  });
+
+  test('complex formatting', () {
+    expect(Calculator.formatComplex(const Complex(3, 4)), '3+4i');
+    expect(Calculator.formatComplex(const Complex(3, -1)), '3-i');
+    expect(Calculator.formatComplex(const Complex(0, 2)), '2i');
+    expect(Calculator.formatComplex(const Complex(0, -1)), '-i');
+    expect(Calculator.formatComplex(const Complex(5, 0)), '5');
+    expect(Calculator.formatComplex(const Complex(0, 0)), '0');
+    expect(
+        Calculator.formatComplex(const Complex(0, 5),
+            polar: true, degrees: true),
+        '5∠90°');
+  });
+
+  test('solve in the complex plane', () {
+    final a = Calculator.solveComplex('x^2+1=0');
+    expect(a.length, 2);
+    expect(a[0].re, closeTo(0, 1e-9));
+    expect(a[0].im, closeTo(-1, 1e-9));
+    expect(a[1].im, closeTo(1, 1e-9));
+
+    final b = Calculator.solveComplex('x^2=4');
+    expect(b.map((z) => z.re).toList(), [closeTo(-2, 1e-9), closeTo(2, 1e-9)]);
+
+    final c = Calculator.solveComplex('x^2-2x+5=0');
+    expect(c.length, 2);
+    expect(c[0].re, closeTo(1, 1e-9));
+    expect(c[0].im.abs(), closeTo(2, 1e-9));
+
+    expect(Calculator.solveComplex('x^3=1').length, 3);
+    expect(() => Calculator.solveComplex('x+='), throwsFormatException);
+  });
+
+  test('z-plane: zeros, poles, rendering', () {
+    final p = ComplexPlot('(z-1)÷(z^2+0.25)');
+    final zeros = p.zeros(-3, 3, -3, 3);
+    expect(zeros.length, 1);
+    expect(zeros.single.re, closeTo(1, 1e-6));
+    final poles = p.poles(-3, 3, -3, 3);
+    expect(poles.length, 2);
+    expect(poles.map((z) => z.im.abs()).toList(),
+        [closeTo(0.5, 1e-6), closeTo(0.5, 1e-6)]);
+
+    final r = renderDomainColoring(const DomainJob(
+      expression: 'z^2-1',
+      degrees: false,
+      vars: {},
+      xMin: -2,
+      xMax: 2,
+      yMin: -2,
+      yMax: 2,
+      width: 8,
+      height: 8,
+    ));
+    expect(r.error, isNull);
+    expect(r.pixels.length, 8 * 8 * 4);
+    expect(r.zeros.length, 2);
+    expect(ComplexPlot('z+').problem(-2, 2, -2, 2), isNotNull);
+  });
+
 }

@@ -10,6 +10,8 @@ class _HistoryEntry {
   final String result;
 }
 
+enum _CMode { real, rect, polar }
+
 class CalculatorApp extends StatelessWidget {
   const CalculatorApp({super.key});
 
@@ -77,8 +79,33 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
 
   static const _arcKeys = {'asin(', 'acos(', 'atan('};
 
+  _CMode _cmode = _CMode.real;
+  Complex? _ansC;
+
+  static const _cplxKeys = [
+    ['i', 'abs(', 'arg(', 'conj('],
+    ['re(', 'im(', 'exp(', '∠'],
+  ];
+
+  List<List<String>> get _sciRows =>
+      _cmode == _CMode.real ? _sciKeys : [..._sciKeys, ..._cplxKeys];
+
   String _fmt(double v) =>
       _engineering ? Calculator.formatEngineering(v) : Calculator.format(v);
+
+    String _fmtC(Complex z) => Calculator.formatComplex(z,
+      engineering: _engineering,
+      polar: _cmode == _CMode.polar,
+      degrees: _degrees);
+
+  String _formatComplexRoots(List<Complex> roots) {
+    const maxShown = 6;
+    final shown =
+        roots.take(maxShown).map((r) => 'x = ${_fmtC(r)}').join('\n');
+    return roots.length > maxShown
+        ? '$shown\n+${roots.length - maxShown} more'
+        : shown;
+  }
 
   String _formatRoots(List<double> roots) {
     const maxShown = 6;
@@ -100,16 +127,34 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
     if (_expression.isEmpty) return;
     _fraction = null;
     try {
+      final complex = _cmode != _CMode.real;
       if (_expression.contains('=')) {
-        final roots =
-            Calculator.solve(_expression, degrees: _degrees, vars: _allVars);
-        _result = roots.isEmpty
-            ? 'No solution from -100 to 100'
-            : _formatRoots(roots);
+        if (complex) {
+          final roots = Calculator.solveComplex(_expression,
+              degrees: _degrees, vars: _allVars);
+          _result = roots.isEmpty
+              ? 'No roots found near the origin'
+              : _formatComplexRoots(roots);
+        } else {
+          final roots =
+              Calculator.solve(_expression, degrees: _degrees, vars: _allVars);
+          _result = roots.isEmpty
+              ? 'No real solution from -100 to 100\n(try ℂ mode for complex roots)'
+              : _formatRoots(roots);
+        }
+      } else if (complex) {
+        final z = Calculator.evaluateComplex(_expression,
+            degrees: _degrees,
+            vars: _allVars,
+            complexVars: {if (_ansC != null) 'Ans': _ansC!});
+        _ansC = z;
+        if (z.im == 0) _ans = z.re;
+        _result = _fmtC(z);
       } else {
         final v = Calculator.evaluate(_expression,
             degrees: _degrees, vars: _allVars);
         _ans = v;
+        _ansC = Complex(v);
         final exact = Calculator.evaluateExact(_expression);
         _fraction =
             (exact != null && !exact.isInteger && _expression.contains('÷'))
@@ -151,12 +196,14 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => GraphScreen(
-          initialExpression:
-              _expression.contains('x') && !_expression.contains('=')
-                  ? _expression
-                  : '',
+          initialExpression: _cmode == _CMode.real &&
+                  _expression.contains('x') &&
+                  !_expression.contains('=')
+              ? _expression
+              : '',
           degrees: _degrees,
           vars: _allVars,
+          startInPlane: _cmode != _CMode.real,
         ),
       ),
     );
@@ -323,6 +370,10 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
         return '=';
       case '=':
         return 'Enter';
+      case 're(':
+        return 'Re';
+      case 'im(':
+        return 'Im';
     }
     return key.length > 1 ? key.replaceAll('(', '') : key;
   }
@@ -427,6 +478,18 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
               if (_result.isNotEmpty) _calculate(record: false);
             }),
           ),
+          const SizedBox(width: 8),
+          ActionChip(
+            label: Text(switch (_cmode) {
+              _CMode.real => 'ℝ',
+              _CMode.rect => 'a+bi',
+              _CMode.polar => 'r∠θ',
+            }),
+            onPressed: () => setState(() {
+              _cmode = _CMode.values[(_cmode.index + 1) % 3];
+              if (_result.isNotEmpty) _calculate(record: false);
+            }),
+          ),
         ],
       ),
     );
@@ -457,7 +520,7 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
   Widget _sciPanel() {
     return Column(
       children: [
-        for (final row in _sciKeys)
+        for (final row in _sciRows)
           Row(children: [
             for (final key in row)
               Expanded(child: _buildKey(key, height: 38, scientific: true)),

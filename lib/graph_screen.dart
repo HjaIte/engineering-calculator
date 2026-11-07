@@ -1,5 +1,9 @@
+import 'dart:async';
 import 'dart:math' as math;
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/material.dart';
 
 import 'calculator.dart';
@@ -56,17 +60,34 @@ class _Shade {
   final double a, b;
 }
 
+/// A rendered domain-colouring image and the window it covers.
+class _ZImage {
+  const _ZImage(this.image, this.xMin, this.xMax, this.yMin, this.yMax);
+  final ui.Image image;
+  final double xMin, xMax, yMin, yMax;
+}
+
+Future<ui.Image> _decode(Uint8List px, int w, int h) {
+  final c = Completer<ui.Image>();
+  ui.decodeImageFromPixels(px, w, h, ui.PixelFormat.rgba8888, c.complete);
+  return c.future;
+}
+
 class GraphScreen extends StatefulWidget {
   const GraphScreen({
     super.key,
     this.initialExpression = '',
     this.degrees = false,
     this.vars = const {},
+    this.startInPlane = false,
   });
 
   final String initialExpression;
   final bool degrees;
   final Map<String, double> vars;
+
+  /// Open in the z-plane (complex) view.
+  final bool startInPlane;
 
   @override
   State<GraphScreen> createState() => _GraphScreenState();
@@ -83,21 +104,49 @@ class _GraphScreenState extends State<GraphScreen> {
     [')', '0', '.', 'x²'],
   ];
 
+  static const _planePadRows = [
+    ['abs(', 'arg(', 'conj(', 'π', 'e', '⌫'],
+    ['sin(', 'cos(', 'tan(', 'exp(', 'ln(', 'C'],
+    ['z', '7', '8', '9', '÷', 'i'],
+    ['^', '4', '5', '6', '×', '√('],
+    ['(', '1', '2', '3', '-', '+'],
+    [')', '0', '.', 'z²'],
+  ];
+
   final List<_Fn> _fns = [];
+  late final _Fn _zFn;
   int _active = 0;
   late bool _degrees;
   bool _showPad = true;
+  bool _plane = false;
+  bool _unitCircle = true;
 
   List<PlotPoint> _points = [];
   _Trace? _trace;
   _Integral? _integral;
 
+  // z-plane state
+  ComplexPlot _zPlot = ComplexPlot('');
+  _ZImage? _zImg;
+  List<Complex> _zZeros = [];
+  List<Complex> _zPoles = [];
+  String? _zError;
+  Complex? _zTrace;
+  int _zGen = 0;
+  Timer? _zTimer;
+  Size _zSize = Size.zero;
+
   double _xMin = -10, _xMax = 10, _yMin = -10, _yMax = 10;
+
+  /// The view of the mode that is not showing (swapped on mode change).
+  List<double> _otherView = [-3, 3, -3, 3];
 
   // Captured at the start of a pan/zoom gesture.
   Size _size = Size.zero;
   double _gx0 = 0, _gx1 = 0, _gy0 = 0, _gy1 = 0;
   Offset _gFocal = Offset.zero;
+
+  _Fn get _cur => _plane ? _zFn : _fns[_active];
 
   bool get _multi => _fns.where((f) => f.ok).length > 1;
 
@@ -105,15 +154,20 @@ class _GraphScreenState extends State<GraphScreen> {
   void initState() {
     super.initState();
     _degrees = widget.degrees;
+    _zFn = _Fn('');
     _fns.add(_attach(_Fn(widget.initialExpression)));
     _replot(resetView: true);
+    if (widget.startInPlane) _switchMode();
   }
 
   @override
   void dispose() {
+    _zTimer?.cancel();
     for (final f in _fns) {
       f.dispose();
     }
+    _zFn.dispose();
+    _zImg?.image.dispose();
     super.dispose();
   }
 
@@ -129,7 +183,7 @@ class _GraphScreenState extends State<GraphScreen> {
 
   // ---------------------------------------------------------------- analysis
 
-  void _replot({bool resetView = false}) {
+  void _rebuildReal() {
     for (var i = 0; i < _fns.length; i++) {
       _fns[i].plot = FunctionPlot(
         _fns[i].controller.text,
@@ -138,6 +192,14 @@ class _GraphScreenState extends State<GraphScreen> {
         index: i,
       );
     }
+  }
+
+  void _replot({bool resetView = false}) {
+    if (_plane) {
+      _replotPlane(resetView);
+      return;
+    }
+    _rebuildReal();
     _trace = null;
     _integral = null;
     if (resetView) {
@@ -190,6 +252,110 @@ class _GraphScreenState extends State<GraphScreen> {
     _yMax = hi + pad;
   }
 
+  // ------------------------------------------------------------- z-plane
+
+  void _switchMode() {
+    final saved = [_xMin, _xMax, _yMin, _yMax];
+    _xMin = _otherView[0];
+    _xMax = _otherView[1];
+    _yMin = _otherView[2];
+    _yMax = _otherView[3];
+    _otherView = saved;
+    _plane = !_plane;
+    _trace = null;
+    _zTrace = null;
+    if (_plane) {
+      _equalize();
+      _replot();
+    } else {
+      _zTimer?.cancel();
+      _rebuildReal();
+      _refreshPoints();
+    }
+  }
+
+  /// The complex plane needs the same scale on both axes.
+  void _equalize() {
+    if (_size.width <= 0 || _size.height <= 0) return;
+    final cy = (_yMin + _yMax) / 2;
+    final half = (_xMax - _xMin) * _size.height / _size.width / 2;
+    _yMin = cy - half;
+    _yMax = cy + half;
+  }
+
+  void _replotPlane(bool resetView) {
+    _zPlot = ComplexPlot(_zFn.controller.text,
+        degrees: _degrees, vars: widget.vars);
+    _zTrace = null;
+    if (resetView) {
+      _xMin = -3;
+      _xMax = 3;
+      _yMin = -3;
+      _yMax = 3;
+      _equalize();
+    }
+    _scheduleZ();
+  }
+
+  void _scheduleZ([int ms = 250]) {
+    _zTimer?.cancel();
+    _zTimer = Timer(Duration(milliseconds: ms), _refreshZ);
+  }
+
+  void _setZImage(_ZImage? next) {
+    final old = _zImg;
+    _zImg = next;
+    if (old != null) {
+      WidgetsBinding.instance
+          .addPostFrameCallback((_) => old.image.dispose());
+    }
+  }
+
+  Future<void> _refreshZ() async {
+    if (!mounted || !_plane || _size.width <= 0 || _size.height <= 0) return;
+    if (!_zFn.active) {
+      _zGen++;
+      setState(() {
+        _setZImage(null);
+        _zZeros = [];
+        _zPoles = [];
+        _zError = null;
+      });
+      return;
+    }
+    final gen = ++_zGen;
+    const w = 110;
+    final h = (w * _size.height / _size.width).round().clamp(20, 260).toInt();
+    final job = DomainJob(
+      expression: _zFn.controller.text,
+      degrees: _degrees,
+      vars: widget.vars,
+      xMin: _xMin,
+      xMax: _xMax,
+      yMin: _yMin,
+      yMax: _yMax,
+      width: w,
+      height: h,
+    );
+    final res = await compute(renderDomainColoring, job);
+    if (!mounted || gen != _zGen) return;
+    ui.Image? img;
+    if (res.error == null) img = await _decode(res.pixels, w, h);
+    if (!mounted || gen != _zGen) {
+      img?.dispose();
+      return;
+    }
+    setState(() {
+      _zError = res.error;
+      _zZeros = res.zeros;
+      _zPoles = res.poles;
+      // On an error keep the previous picture while you are still typing.
+      if (img != null) {
+        _setZImage(_ZImage(img, job.xMin, job.xMax, job.yMin, job.yMax));
+      }
+    });
+  }
+
   // ------------------------------------------------------------- editing
 
   void _addFunction() {
@@ -214,7 +380,7 @@ class _GraphScreenState extends State<GraphScreen> {
   }
 
   void _insert(String t) {
-    final c = _fns[_active].controller;
+    final c = _cur.controller;
     final v = c.value;
     final sel = v.selection;
     final start = sel.isValid ? sel.start : v.text.length;
@@ -226,7 +392,7 @@ class _GraphScreenState extends State<GraphScreen> {
   }
 
   void _backspace() {
-    final c = _fns[_active].controller;
+    final c = _cur.controller;
     final v = c.value;
     var start = v.selection.isValid ? v.selection.start : v.text.length;
     final end = v.selection.isValid ? v.selection.end : v.text.length;
@@ -246,8 +412,8 @@ class _GraphScreenState extends State<GraphScreen> {
         case '⌫':
           _backspace();
         case 'C':
-          _fns[_active].controller.clear();
-        case 'x²':
+          _cur.controller.clear();
+        case 'x²' || 'z²':
           _insert('^2');
         default:
           _insert(k);
@@ -322,6 +488,27 @@ class _GraphScreenState extends State<GraphScreen> {
     }
     setState(
         () => _trace = bestCurve == null ? null : _Trace(bestCurve, x, bestY));
+  }
+
+  /// z-plane tap: snap to a zero or pole, else read f at that point.
+  void _onTapPlane(Offset p) {
+    if (_size.width <= 0 || _size.height <= 0) return;
+    double px(double x) => (x - _xMin) / (_xMax - _xMin) * _size.width;
+    double py(double y) => (_yMax - y) / (_yMax - _yMin) * _size.height;
+
+    Complex? best;
+    var bestDist = 22.0;
+    for (final c in [..._zZeros, ..._zPoles]) {
+      final d = (Offset(px(c.re), py(c.im)) - p).distance;
+      if (d < bestDist) {
+        bestDist = d;
+        best = c;
+      }
+    }
+    final z = best ??
+        Complex(_xMin + p.dx / _size.width * (_xMax - _xMin),
+            _yMax - p.dy / _size.height * (_yMax - _yMin));
+    setState(() => _zTrace = z);
   }
 
   // ------------------------------------------------------------- integral
@@ -436,9 +623,9 @@ class _GraphScreenState extends State<GraphScreen> {
         child: Column(
           children: [
             _header(scheme),
-            _functionRows(),
+            _functionRows(scheme),
             Expanded(child: _graph(scheme)),
-            _info(),
+            _info(scheme),
             if (_showPad) _keypad(scheme),
           ],
         ),
@@ -446,48 +633,77 @@ class _GraphScreenState extends State<GraphScreen> {
     );
   }
 
+  Widget _iconBtn({
+    required String tooltip,
+    required Widget icon,
+    VoidCallback? onPressed,
+    Color? color,
+  }) {
+    return IconButton(
+      tooltip: tooltip,
+      icon: icon,
+      color: color,
+      onPressed: onPressed,
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+    );
+  }
+
   Widget _header(ColorScheme scheme) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 4, 12, 0),
+      padding: const EdgeInsets.fromLTRB(4, 4, 8, 0),
       child: Row(
         children: [
-          IconButton(
+          _iconBtn(
             tooltip: 'Back',
-            visualDensity: VisualDensity.compact,
             icon: const Icon(Icons.arrow_back),
             onPressed: () => Navigator.of(context).pop(),
           ),
           const Spacer(),
-          IconButton(
-            tooltip: 'Add function',
-            visualDensity: VisualDensity.compact,
-            color: scheme.primary,
-            icon: const Icon(Icons.add),
-            onPressed: _fns.length < _curveColors.length
-                ? () => setState(_addFunction)
-                : null,
-          ),
-          IconButton(
-            tooltip: 'Integral',
-            visualDensity: VisualDensity.compact,
-            color: scheme.primary,
-            icon: const Text('∫', style: TextStyle(fontSize: 24)),
-            onPressed: _integralDialog,
-          ),
-          IconButton(
+          if (!_plane) ...[
+            _iconBtn(
+              tooltip: 'Add function',
+              color: scheme.primary,
+              icon: const Icon(Icons.add),
+              onPressed: _fns.length < _curveColors.length
+                  ? () => setState(_addFunction)
+                  : null,
+            ),
+            _iconBtn(
+              tooltip: 'Integral',
+              color: scheme.primary,
+              icon: const Text('∫', style: TextStyle(fontSize: 24)),
+              onPressed: _integralDialog,
+            ),
+          ],
+          if (_plane)
+            _iconBtn(
+              tooltip: 'Unit circle',
+              color: _unitCircle ? scheme.primary : null,
+              icon: const Icon(Icons.circle_outlined),
+              onPressed: () => setState(() => _unitCircle = !_unitCircle),
+            ),
+          _iconBtn(
             tooltip: _showPad ? 'Hide keypad' : 'Show keypad',
-            visualDensity: VisualDensity.compact,
             icon: Icon(_showPad ? Icons.keyboard_hide : Icons.keyboard),
             onPressed: () => setState(() => _showPad = !_showPad),
           ),
-          IconButton(
+          _iconBtn(
             tooltip: 'Reset view',
-            visualDensity: VisualDensity.compact,
             icon: const Icon(Icons.center_focus_strong),
             onPressed: () => setState(() => _replot(resetView: true)),
           ),
           const SizedBox(width: 4),
           ActionChip(
+            visualDensity: VisualDensity.compact,
+            labelPadding: const EdgeInsets.symmetric(horizontal: 2),
+            label: Text(_plane ? 'f(z)' : 'y(x)'),
+            onPressed: () => setState(_switchMode),
+          ),
+          const SizedBox(width: 4),
+          ActionChip(
+            visualDensity: VisualDensity.compact,
+            labelPadding: const EdgeInsets.symmetric(horizontal: 2),
             label: Text(_degrees ? 'DEG' : 'RAD'),
             onPressed: () => setState(() {
               _degrees = !_degrees;
@@ -499,20 +715,40 @@ class _GraphScreenState extends State<GraphScreen> {
     );
   }
 
-  Widget _functionRows() {
+  Widget _functionRows(ColorScheme scheme) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 4, 8, 4),
       child: Column(
-        children: [
-          for (var i = 0; i < _fns.length; i++) _functionRow(i),
-        ],
+        children: _plane
+            ? [
+                _fieldRow(_zFn,
+                    color: scheme.primary, prefix: 'f(z) = ', hint: 'z^2+1'),
+              ]
+            : [
+                for (var i = 0; i < _fns.length; i++)
+                  _fieldRow(
+                    _fns[i],
+                    color: _curveColors[i],
+                    prefix: 'f${i + 1}(x) = ',
+                    hint: i == 0 ? 'x^2-4' : '',
+                    autofocus: i == 0 && widget.initialExpression.isEmpty,
+                    onRemove: _fns.length > 1
+                        ? () => setState(() => _removeFunction(i))
+                        : null,
+                  ),
+              ],
       ),
     );
   }
 
-  Widget _functionRow(int i) {
-    final f = _fns[i];
-    final color = _curveColors[i];
+  Widget _fieldRow(
+    _Fn f, {
+    required Color color,
+    required String prefix,
+    String hint = '',
+    bool autofocus = false,
+    VoidCallback? onRemove,
+  }) {
     return Padding(
       key: ObjectKey(f),
       padding: const EdgeInsets.symmetric(vertical: 3),
@@ -528,7 +764,7 @@ class _GraphScreenState extends State<GraphScreen> {
             child: TextField(
               controller: f.controller,
               focusNode: f.focus,
-              autofocus: i == 0 && widget.initialExpression.isEmpty,
+              autofocus: autofocus,
               keyboardType: TextInputType.none, // use the keypad below
               showCursor: true,
               autocorrect: false,
@@ -540,9 +776,9 @@ class _GraphScreenState extends State<GraphScreen> {
                 fillColor: const Color(0xFF1A1A1F),
                 contentPadding:
                     const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                prefixText: 'f${i + 1}(x) = ',
+                prefixText: prefix,
                 prefixStyle: TextStyle(color: color, fontSize: 20),
-                hintText: i == 0 ? 'x^2-4' : '',
+                hintText: hint,
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(14),
                   borderSide: BorderSide.none,
@@ -551,12 +787,12 @@ class _GraphScreenState extends State<GraphScreen> {
               onChanged: (_) => setState(_replot),
             ),
           ),
-          if (_fns.length > 1)
+          if (onRemove != null)
             IconButton(
               tooltip: 'Remove',
               visualDensity: VisualDensity.compact,
               icon: const Icon(Icons.close, size: 20),
-              onPressed: () => setState(() => _removeFunction(i)),
+              onPressed: onRemove,
             ),
         ],
       ),
@@ -564,50 +800,93 @@ class _GraphScreenState extends State<GraphScreen> {
   }
 
   Widget _graph(ColorScheme scheme) {
-    final curves = [
-      for (var i = 0; i < _fns.length; i++)
-        if (_fns[i].ok) _Curve(_fns[i].plot, _curveColors[i]),
-    ];
-    final g = _integral;
-    _Shade? shade;
-    if (g != null && g.curve < _fns.length && _fns[g.curve].ok) {
-      shade = _Shade(_fns[g.curve].plot, _curveColors[g.curve], g.a, g.b);
-    }
-    final errors = [
-      for (var i = 0; i < _fns.length; i++)
-        if (_fns[i].active && _fns[i].error != null)
-          _fns.length > 1 ? 'f${i + 1}: ${_fns[i].error}' : _fns[i].error!,
-    ];
-
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
       child: LayoutBuilder(
         builder: (context, box) {
           _size = Size(box.maxWidth, box.maxHeight);
+          if (_plane && _size != _zSize) {
+            _zSize = _size;
+            _equalize();
+            WidgetsBinding.instance.addPostFrameCallback((_) => _scheduleZ(0));
+          }
+
+          final CustomPainter painter;
+          final List<String> errors;
+          if (_plane) {
+            painter = _PlanePainter(
+              img: _zImg,
+              zeros: _zZeros,
+              poles: _zPoles,
+              xMin: _xMin,
+              xMax: _xMax,
+              yMin: _yMin,
+              yMax: _yMax,
+              unitCircle: _unitCircle,
+              trace: _zTrace,
+            );
+            errors = [if (_zFn.active && _zError != null) _zError!];
+          } else {
+            final curves = [
+              for (var i = 0; i < _fns.length; i++)
+                if (_fns[i].ok) _Curve(_fns[i].plot, _curveColors[i]),
+            ];
+            final g = _integral;
+            _Shade? shade;
+            if (g != null && g.curve < _fns.length && _fns[g.curve].ok) {
+              shade =
+                  _Shade(_fns[g.curve].plot, _curveColors[g.curve], g.a, g.b);
+            }
+            errors = [
+              for (var i = 0; i < _fns.length; i++)
+                if (_fns[i].active && _fns[i].error != null)
+                  _fns.length > 1
+                      ? 'f${i + 1}: ${_fns[i].error}'
+                      : _fns[i].error!,
+            ];
+            painter = _GraphPainter(
+              curves: curves,
+              points: _points,
+              xMin: _xMin,
+              xMax: _xMax,
+              yMin: _yMin,
+              yMax: _yMax,
+              shade: shade,
+              trace: _trace,
+            );
+          }
+
           return ClipRRect(
             borderRadius: BorderRadius.circular(16),
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onScaleStart: _onScaleStart,
               onScaleUpdate: _onScaleUpdate,
-              onScaleEnd: (_) => setState(_refreshPoints),
-              onTapUp: (d) => _onTap(d.localPosition),
+              onScaleEnd: (_) {
+                if (_plane) {
+                  _scheduleZ(60);
+                } else {
+                  setState(_refreshPoints);
+                }
+              },
+              onTapUp: (d) =>
+                  _plane ? _onTapPlane(d.localPosition) : _onTap(d.localPosition),
               child: Stack(
                 children: [
-                  Positioned.fill(
-                    child: CustomPaint(
-                      painter: _GraphPainter(
-                        curves: curves,
-                        points: _points,
-                        xMin: _xMin,
-                        xMax: _xMax,
-                        yMin: _yMin,
-                        yMax: _yMax,
-                        shade: shade,
-                        trace: _trace,
+                  Positioned.fill(child: CustomPaint(painter: painter)),
+                  if (_plane && !_zFn.active)
+                    const Positioned.fill(
+                      child: Center(
+                        child: Padding(
+                          padding: EdgeInsets.all(24),
+                          child: Text(
+                            'Enter f(z), for example (z-1)÷(z^2+0.25)',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: Color(0xFF8A8A94)),
+                          ),
+                        ),
                       ),
                     ),
-                  ),
                   if (errors.isNotEmpty)
                     Positioned(
                       left: 12,
@@ -636,7 +915,73 @@ class _GraphScreenState extends State<GraphScreen> {
         ),
       );
 
-  Widget _info() {
+  Widget _info(ColorScheme scheme) =>
+      _plane ? _planeInfo(scheme) : _realInfo();
+
+  Widget _planeInfo(ColorScheme scheme) {
+    final lines = <Widget>[];
+    final z = _zTrace;
+    if (z != null) {
+      final w = _zPlot.at(z);
+      lines.add(_infoLine(Colors.white, 'z = ${_c(z)}'));
+      if (w == null) {
+        lines.add(_infoLine(scheme.primary, 'f(z) is undefined here'));
+      } else {
+        final a = _degrees ? w.arg * 180 / math.pi : w.arg;
+        lines.add(_infoLine(
+          scheme.primary,
+          'f(z) = ${_c(w)}    |f| = ${_num(w.abs)}    ∠ ${_num(a)}${_degrees ? '°' : ''}',
+        ));
+      }
+    }
+    if (_unitCircle && _zPoles.isNotEmpty) {
+      final out = _zPoles.where((p) => p.abs >= 1 - 1e-9).length;
+      lines.add(_infoLine(
+        const Color(0xFFFF5252),
+        out == 0
+            ? 'All poles in view are inside |z| = 1'
+            : '$out pole(s) on or outside |z| = 1',
+      ));
+    }
+    final chips = <Widget>[
+      for (final p in _zZeros.take(20))
+        ActionChip(
+          avatar: const Icon(Icons.circle_outlined, size: 12),
+          label: Text('zero  ${_c(p)}', style: const TextStyle(fontSize: 13)),
+          backgroundColor: const Color(0xFF1A1A1F),
+          side: BorderSide.none,
+          visualDensity: VisualDensity.compact,
+          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          onPressed: () => setState(() => _zTrace = p),
+        ),
+      for (final p in _zPoles.take(20))
+        ActionChip(
+          avatar: const Icon(Icons.close, size: 12),
+          label: Text('pole  ${_c(p)}', style: const TextStyle(fontSize: 13)),
+          backgroundColor: const Color(0xFF1A1A1F),
+          side: BorderSide.none,
+          visualDensity: VisualDensity.compact,
+          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          onPressed: () => setState(() => _zTrace = p),
+        ),
+    ];
+    if (lines.isEmpty && chips.isEmpty) return const SizedBox(height: 6);
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxHeight: 104),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(14, 0, 8, 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ...lines,
+            if (chips.isNotEmpty) Wrap(spacing: 6, children: chips),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _realInfo() {
     final lines = <Widget>[];
     final t = _trace;
     if (t != null && t.curve < _fns.length) {
@@ -710,17 +1055,18 @@ class _GraphScreenState extends State<GraphScreen> {
   }
 
   Widget _keypad(ColorScheme scheme) {
+    final rows = _plane ? _planePadRows : _padRows;
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 0, 4, 4),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          for (final row in _padRows)
+          for (final row in rows)
             Row(
               children: [
                 for (final k in row)
                   Expanded(
-                    flex: (k == '0' || k == 'x²') ? 2 : 1,
+                    flex: (k == '0' || k == 'x²' || k == 'z²') ? 2 : 1,
                     child: _padKey(k, scheme),
                   ),
               ],
@@ -793,6 +1139,12 @@ String _num(double v) {
   return Calculator.format(double.parse(v.toStringAsPrecision(8)));
 }
 
+double _round6(double v) =>
+    v.abs() < 1e-9 ? 0 : double.parse(v.toStringAsPrecision(6));
+
+String _c(Complex z) =>
+    Calculator.formatComplex(Complex(_round6(z.re), _round6(z.im)));
+
 Color _kindColor(PointKind k) => switch (k) {
       PointKind.root => Colors.white,
       PointKind.max => const Color(0xFFFFD54F),
@@ -809,15 +1161,70 @@ double _niceStep(double raw) {
   return nice * mag;
 }
 
-void _label(Canvas canvas, String s, Offset at) {
+void _label(Canvas canvas, String s, Offset at, {bool overlay = false}) {
   final tp = TextPainter(
     text: TextSpan(
       text: s,
-      style: const TextStyle(color: Color(0xFF8A8A94), fontSize: 11),
+      style: TextStyle(
+        color: overlay ? Colors.white : const Color(0xFF8A8A94),
+        fontSize: 11,
+        shadows: overlay
+            ? const [Shadow(blurRadius: 3, color: Colors.black)]
+            : null,
+      ),
     ),
     textDirection: TextDirection.ltr,
   )..layout();
   tp.paint(canvas, at);
+}
+
+/// Grid, axes and numbers. [overlay] is for drawing on top of the colour image.
+void _drawGrid(Canvas canvas, Size size, double xMin, double xMax, double yMin,
+    double yMax,
+    {bool overlay = false}) {
+  final w = size.width, h = size.height;
+  double px(double x) => (x - xMin) / (xMax - xMin) * w;
+  double py(double y) => (yMax - y) / (yMax - yMin) * h;
+
+  final grid = Paint()
+    ..color = (overlay ? const Color(0x33FFFFFF) : const Color(0xFF1E1E24))
+    ..strokeWidth = 1;
+  final axis = Paint()
+    ..color = (overlay ? const Color(0xCCFFFFFF) : const Color(0xFF6A6A74))
+    ..strokeWidth = 1.5;
+
+  final xStep = _niceStep((xMax - xMin) / 6);
+  final yStep = _niceStep((yMax - yMin) / 8);
+  // Labels follow the axes but stay on screen.
+  final labelY = math.min(math.max(py(0) + 3, 2.0), h - 16);
+  final labelX = math.min(math.max(px(0) + 4, 2.0), w - 48);
+
+  for (var k = (xMin / xStep).ceil(); k * xStep <= xMax; k++) {
+    final v = k * xStep;
+    final x = px(v);
+    canvas.drawLine(Offset(x, 0), Offset(x, h), k == 0 ? axis : grid);
+    if (k != 0) {
+      _label(canvas, Calculator.format(v), Offset(x + 3, labelY),
+          overlay: overlay);
+    }
+  }
+  for (var k = (yMin / yStep).ceil(); k * yStep <= yMax; k++) {
+    final v = k * yStep;
+    final y = py(v);
+    canvas.drawLine(Offset(0, y), Offset(w, y), k == 0 ? axis : grid);
+    if (k != 0) {
+      _label(canvas, Calculator.format(v), Offset(labelX, y - 15),
+          overlay: overlay);
+    }
+  }
+  if (overlay) {
+    _label(canvas, 'Re',
+        Offset(w - 22, math.min(math.max(py(0) - 16, 2.0), h - 16)),
+        overlay: true);
+    _label(canvas, 'Im',
+        Offset(math.min(math.max(px(0) + 6, 2.0), w - 22), 4),
+        overlay: true);
+  }
 }
 
 class _GraphPainter extends CustomPainter {
@@ -847,32 +1254,7 @@ class _GraphPainter extends CustomPainter {
 
     canvas.drawRect(
         Offset.zero & size, Paint()..color = const Color(0xFF111114));
-
-    final grid = Paint()
-      ..color = const Color(0xFF1E1E24)
-      ..strokeWidth = 1;
-    final axis = Paint()
-      ..color = const Color(0xFF6A6A74)
-      ..strokeWidth = 1.5;
-
-    final xStep = _niceStep((xMax - xMin) / 6);
-    final yStep = _niceStep((yMax - yMin) / 8);
-    // Labels follow the axes but stay on screen.
-    final labelY = math.min(math.max(py(0) + 3, 2.0), h - 16);
-    final labelX = math.min(math.max(px(0) + 4, 2.0), w - 48);
-
-    for (var k = (xMin / xStep).ceil(); k * xStep <= xMax; k++) {
-      final v = k * xStep;
-      final x = px(v);
-      canvas.drawLine(Offset(x, 0), Offset(x, h), k == 0 ? axis : grid);
-      if (k != 0) _label(canvas, Calculator.format(v), Offset(x + 3, labelY));
-    }
-    for (var k = (yMin / yStep).ceil(); k * yStep <= yMax; k++) {
-      final v = k * yStep;
-      final y = py(v);
-      canvas.drawLine(Offset(0, y), Offset(w, y), k == 0 ? axis : grid);
-      if (k != 0) _label(canvas, Calculator.format(v), Offset(labelX, y - 15));
-    }
+    _drawGrid(canvas, size, xMin, xMax, yMin, yMax);
 
     // Integral area.
     final s = shade;
@@ -962,4 +1344,123 @@ class _GraphPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _GraphPainter old) => true;
+}
+
+class _PlanePainter extends CustomPainter {
+  _PlanePainter({
+    required this.img,
+    required this.zeros,
+    required this.poles,
+    required this.xMin,
+    required this.xMax,
+    required this.yMin,
+    required this.yMax,
+    required this.unitCircle,
+    this.trace,
+  });
+
+  final _ZImage? img;
+  final List<Complex> zeros;
+  final List<Complex> poles;
+  final double xMin, xMax, yMin, yMax;
+  final bool unitCircle;
+  final Complex? trace;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    if (w <= 0 || h <= 0) return;
+    double px(double x) => (x - xMin) / (xMax - xMin) * w;
+    double py(double y) => (yMax - y) / (yMax - yMin) * h;
+    bool visible(Complex z) =>
+        z.re >= xMin && z.re <= xMax && z.im >= yMin && z.im <= yMax;
+
+    canvas.drawRect(
+        Offset.zero & size, Paint()..color = const Color(0xFF111114));
+
+    // The image is drawn where its own window lies in the current view, so it
+    // follows pan and zoom gestures until the next one is ready.
+    final im = img;
+    if (im != null) {
+      final src = Rect.fromLTWH(
+          0, 0, im.image.width.toDouble(), im.image.height.toDouble());
+      final dst = Rect.fromLTRB(
+          px(im.xMin), py(im.yMax), px(im.xMax), py(im.yMin));
+      canvas.drawImageRect(
+          im.image, src, dst, Paint()..filterQuality = FilterQuality.medium);
+    }
+
+    _drawGrid(canvas, size, xMin, xMax, yMin, yMax, overlay: true);
+
+    if (unitCircle) {
+      final rect = Rect.fromCenter(
+        center: Offset(px(0), py(0)),
+        width: 2 * (px(1) - px(0)),
+        height: 2 * (py(0) - py(1)),
+      );
+      canvas.drawOval(
+        rect,
+        Paint()
+          ..color = const Color(0x88000000)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 4,
+      );
+      canvas.drawOval(
+        rect,
+        Paint()
+          ..color = Colors.white
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.8,
+      );
+    }
+
+    // Zeros: circles.
+    for (final z in zeros) {
+      if (!visible(z)) continue;
+      final c = Offset(px(z.re), py(z.im));
+      canvas.drawCircle(c, 8, Paint()..color = const Color(0xFF111114));
+      canvas.drawCircle(
+        c,
+        6,
+        Paint()
+          ..color = Colors.white
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.2,
+      );
+    }
+
+    // Poles: crosses.
+    final dark = Paint()
+      ..color = const Color(0xFF111114)
+      ..strokeWidth = 5
+      ..strokeCap = StrokeCap.round;
+    final white = Paint()
+      ..color = Colors.white
+      ..strokeWidth = 2.4
+      ..strokeCap = StrokeCap.round;
+    for (final z in poles) {
+      if (!visible(z)) continue;
+      final c = Offset(px(z.re), py(z.im));
+      for (final p in [dark, white]) {
+        canvas.drawLine(c + const Offset(-6, -6), c + const Offset(6, 6), p);
+        canvas.drawLine(c + const Offset(-6, 6), c + const Offset(6, -6), p);
+      }
+    }
+
+    // Trace marker.
+    final t = trace;
+    if (t != null && visible(t)) {
+      final c = Offset(px(t.re), py(t.im));
+      final line = Paint()
+        ..color = const Color(0x99FFFFFF)
+        ..strokeWidth = 1;
+      canvas.drawLine(Offset(c.dx, 0), Offset(c.dx, h), line);
+      canvas.drawLine(Offset(0, c.dy), Offset(w, c.dy), line);
+      canvas.drawCircle(c, 8, Paint()..color = const Color(0xFF111114));
+      canvas.drawCircle(c, 6, Paint()..color = Colors.white);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _PlanePainter old) => true;
 }
