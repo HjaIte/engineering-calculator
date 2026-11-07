@@ -117,7 +117,7 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
             ),
           ),
           child: Text(
-            key.replaceAll('(', ''), // show "sin", not "sin("
+            key.length > 1 ? key.replaceAll('(', '') : key, // "sin(" -> "sin", but keep "("
             style: TextStyle(fontSize: scientific ? 20 : 26),
           ),
         ),
