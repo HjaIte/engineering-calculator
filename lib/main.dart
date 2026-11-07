@@ -127,8 +127,10 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
         return 'tan⁻¹';
       case '×10^':
         return '×10ˣ';
-      case 'EQ':
-        return 'A=B';
+            case 'EQ':
+        return '=';
+      case '=':
+        return 'Enter';
     }
     return key.length > 1 ? key.replaceAll('(', '') : key;
   }
@@ -176,7 +178,9 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
           ),
           child: Text(
             _label(key),
-            style: TextStyle(fontSize: scientific ? 20 : 26),
+                        style: TextStyle(
+              fontSize: key == '=' ? 20 : (scientific ? 20 : 26),
+            ),
           ),
         ),
       ),
