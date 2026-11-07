@@ -69,4 +69,43 @@ void main() {
     expect(Calculator.evaluate('5×10^3'), 5000);
     expect(Calculator.evaluate('2.5×10^-3'), closeTo(0.0025, 1e-15));
   });
+
+    test('factorial', () {
+    expect(Calculator.evaluate('5!'), 120);
+    expect(Calculator.evaluate('0!'), 1);
+    expect(Calculator.evaluate('2^3!'), 64);
+    expect(Calculator.evaluate('(2+1)!'), 6);
+    expect(Calculator.evaluate('-3!'), -6);
+    expect(() => Calculator.evaluate('(-1)!'), throwsFormatException);
+    expect(() => Calculator.evaluate('2.5!'), throwsFormatException);
+    expect(() => Calculator.evaluate('171!'), throwsFormatException);
+  });
+
+  test('variables and implicit multiplication', () {
+    expect(Calculator.evaluate('x^2+1', vars: {'x': 3}), 10);
+    expect(Calculator.evaluate('2x', vars: {'x': 4}), 8);
+    expect(Calculator.evaluate('2π'), closeTo(6.283185307, 1e-9));
+    expect(Calculator.evaluate('2(3+4)'), 14);
+    expect(() => Calculator.evaluate('x+1'), throwsFormatException);
+  });
+
+  test('solve', () {
+    expect(Calculator.solve('2x+3=7'), [closeTo(2, 1e-9)]);
+
+    final r = Calculator.solve('x^2=4');
+    expect(r.length, 2);
+    expect(r[0], closeTo(-2, 1e-9));
+    expect(r[1], closeTo(2, 1e-9));
+
+    final dbl = Calculator.solve('(x-1)^2=0');
+    expect(dbl.length, 1);
+    expect(dbl[0], closeTo(1, 1e-6));
+
+    expect(Calculator.solve('x^2+1=0'), isEmpty);
+    expect(Calculator.solve('1÷x=0'), isEmpty);
+    expect(Calculator.solve('sin(x)=0.5', degrees: true).first,
+        closeTo(30, 1e-9));
+    expect(() => Calculator.solve('x^2=4=5'), throwsFormatException);
+    expect(() => Calculator.solve('x+='), throwsFormatException);
+  });
 }

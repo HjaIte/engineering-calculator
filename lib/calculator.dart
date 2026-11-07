@@ -3,14 +3,16 @@ import 'dart:math' as math;
 class Calculator {
   /// Evaluates an expression like "2+3×4" or "sin(30)+√(16)".
   /// Throws FormatException on bad input.
-  static double evaluate(String input, {bool degrees = false}) {
-    final cleaned = input
-        .replaceAll('×', '*')
-        .replaceAll('÷', '/')
-        .replaceAll('√', 'sqrt')
-        .replaceAll('π', 'pi');
-    return _Parser(cleaned, degrees).parse();
+    static double evaluate(String input,
+      {bool degrees = false, Map<String, double> vars = const {}}) {
+    return _Parser(_normalize(input), degrees, vars).parse();
   }
+
+  static String _normalize(String input) => input
+      .replaceAll('×', '*')
+      .replaceAll('÷', '/')
+      .replaceAll('√', 'sqrt')
+      .replaceAll('π', 'pi');
 
   /// Normal format: 5.0 -> "5", 0.30000000000000004 -> "0.3".
   static String format(double v) {
@@ -72,6 +74,112 @@ class Calculator {
     return null;
   }
 
+    /// Solves an equation like "x^2=4" for x by scanning [min, max] for roots.
+    /// Input without "=" is treated as `expression = 0`.
+  static List<double> solve(String equation,
+      {String variable = 'x',
+      bool degrees = false,
+      double min = -100,
+      double max = 100,
+      int steps = 8000}) {
+    final parts = equation.split('=');
+    if (parts.length > 2) throw const FormatException('Only one = allowed');
+    final lhs = _normalize(parts[0]);
+    final rhs = parts.length == 2 ? _normalize(parts[1]) : '0';
+    if (lhs.trim().isEmpty || rhs.trim().isEmpty) {
+      throw const FormatException('Incomplete equation');
+    }
+
+    FormatException? lastError;
+    double f(double v) {
+      try {
+        final vars = {variable: v};
+        return _Parser(lhs, degrees, vars).parse() -
+            _Parser(rhs, degrees, vars).parse();
+      } on FormatException catch (e) {
+        lastError = e;
+        return double.nan;
+      }
+    }
+
+    final h = (max - min) / steps;
+    final xs = [for (var i = 0; i <= steps; i++) min + i * h];
+    final ys = [for (final x in xs) f(x)];
+
+    // Syntax errors show up as NaN everywhere, so report the real message.
+    if (ys.every((y) => y.isNaN)) {
+      throw lastError ?? const FormatException('No solution found');
+    }
+    if (ys.every((y) => y == 0)) {
+      throw const FormatException('True for every x');
+    }
+
+    final roots = <double>[];
+
+    // 1) Sign changes between neighbouring samples -> bisection.
+    for (var i = 0; i < steps; i++) {
+      final ya = ys[i], yb = ys[i + 1];
+      if (ya.isNaN || yb.isNaN) continue;
+      if (ya == 0) {
+        roots.add(xs[i]);
+      } else if (ya.sign * yb.sign < 0) {
+        final r = _bisect(f, xs[i], xs[i + 1]);
+        // A real root is far smaller than the samples; a pole (1/x) is not.
+        if (f(r).abs() <= math.min(ya.abs(), yb.abs())) roots.add(r);
+      }
+    }
+
+    // 2) Touching roots like (x-1)^2 never change sign: look for minima of |f|.
+    for (var i = 1; i < steps; i++) {
+      final a = ys[i - 1], b = ys[i], c = ys[i + 1];
+      if (a.isNaN || b.isNaN || c.isNaN || b == 0) continue;
+      if (a.sign == b.sign &&
+          b.sign == c.sign &&
+          b.abs() < a.abs() &&
+          b.abs() <= c.abs()) {
+        final r = _minimize(f, xs[i - 1], xs[i + 1]);
+        if (f(r).abs() < 1e-9) roots.add(r);
+      }
+    }
+
+    roots.sort();
+    final out = <double>[];
+    for (final r in roots) {
+      final v = r.abs() < 1e-12 ? 0.0 : r;
+      if (out.isEmpty || (v - out.last).abs() > 1e-7) out.add(v);
+    }
+    return out;
+  }
+
+  static double _bisect(double Function(double) f, double a, double b) {
+    var fa = f(a);
+    for (var i = 0; i < 80; i++) {
+      final m = (a + b) / 2;
+      final fm = f(m);
+      if (fm == 0) return m;
+      if (fa.sign != fm.sign) {
+        b = m;
+      } else {
+        a = m;
+        fa = fm;
+      }
+    }
+    return (a + b) / 2;
+  }
+
+  static double _minimize(double Function(double) f, double a, double b) {
+    for (var i = 0; i < 100; i++) {
+      final m1 = a + (b - a) / 3;
+      final m2 = b - (b - a) / 3;
+      if (f(m1).abs() < f(m2).abs()) {
+        b = m2;
+      } else {
+        a = m1;
+      }
+    }
+    return (a + b) / 2;
+  }
+
   static String _stripZeros(String s) {
     if (!s.contains('.')) return s;
     return s.replaceFirst(RegExp(r'0+$'), '').replaceFirst(RegExp(r'\.$'), '');
@@ -87,12 +195,13 @@ class Calculator {
 }
 
 /// Recursive descent parser. Each method handles one precedence level:
-/// expression (+ -) -> term (* /) -> unary (-) -> power (^) -> primary
+/// expression (+ -) -> term (* /) -> unary (-) -> power (^) -> postfix (!) -> primary
 class _Parser {
-  _Parser(this.s, this.degrees);
+  _Parser(this.s, this.degrees, this.vars);
 
   final String s;
   final bool degrees;
+  final Map<String, double> vars;
   int pos = 0;
 
   double parse() {
@@ -131,10 +240,17 @@ class _Parser {
           throw const FormatException('Cannot divide by zero');
         }
         v /= divisor;
+      } else if (_startsOperand()) {
+        v *= _unary(); // implicit: 2x, 2π, 2(3+4), 2sin(x)
       } else {
         return v;
       }
     }
+  }
+
+  bool _startsOperand() {
+    _skipSpaces();
+    return pos < s.length && (_isLetter(s.codeUnitAt(pos)) || s[pos] == '(');
   }
 
   double _unary() {
@@ -144,11 +260,31 @@ class _Parser {
   }
 
   double _power() {
-    final base = _primary();
+    final base = _postfix();
     if (_eat('^')) {
       return math.pow(base, _unary()).toDouble(); // right-associative
     }
     return base;
+  }
+
+  double _postfix() {
+    var v = _primary();
+    while (_eat('!')) {
+      v = _factorial(v);
+    }
+    return v;
+  }
+
+  double _factorial(double n) {
+    if (n < 0 || n != n.roundToDouble()) {
+      throw const FormatException('Factorial needs a whole number ≥ 0');
+    }
+    if (n > 170) throw const FormatException('Math error'); // 171! overflows
+    var r = 1.0;
+    for (var i = 2; i <= n; i++) {
+      r *= i;
+    }
+    return r;
   }
 
   double _primary() {
@@ -166,7 +302,7 @@ class _Parser {
     return _number();
   }
 
-  /// A constant (pi) or a function call like sin(...).
+  /// A constant, a variable, or a function call like sin(...).
   double _named() {
     final start = pos;
     while (pos < s.length && _isLetter(s.codeUnitAt(pos))) {
@@ -174,8 +310,10 @@ class _Parser {
     }
     final name = s.substring(start, pos);
     if (name == 'pi') return math.pi;
+    if (vars.containsKey(name)) return vars[name]!;
+    if (name == 'e') return math.e;
     if (!_eat('(')) {
-      throw FormatException('Missing ( after $name');
+      throw FormatException('Unknown variable "$name"');
     }
     final x = _expression();
     if (!_eat(')')) {
@@ -196,7 +334,7 @@ class _Parser {
           throw const FormatException('Math error');
         }
         return _clean(math.tan(rad));
-              case 'asin':
+      case 'asin':
         if (x < -1 || x > 1) throw const FormatException('Math error');
         return _clean(_toAngle(math.asin(x)));
       case 'acos':
@@ -220,7 +358,8 @@ class _Parser {
 
   /// Turns sin(180°) = 1.2e-16 into 0.
   double _clean(double v) => v.abs() < 1e-12 ? 0 : v;
-    /// Converts an angle result to degrees when DEG mode is on.
+
+  /// Converts an angle result to degrees when DEG mode is on.
   double _toAngle(double rad) => degrees ? rad * 180 / math.pi : rad;
 
   bool _isLetter(int c) => c >= 97 && c <= 122;

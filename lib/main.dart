@@ -43,10 +43,11 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
   bool _degrees = false;
   bool _engineering = false;
 
-    static const _sciKeys = [
+      static const _sciKeys = [
     ['sin(', 'cos(', 'tan(', '^'],
     ['asin(', 'acos(', 'atan(', '×10^'],
     ['ln(', '√(', 'π', 'log('],
+    ['x', '!', 'e', 'EQ'],
   ];
 
   static const _keys = [
@@ -57,14 +58,31 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
     ['0', '.', '⌫', '='],
   ];
 
+    String _fmt(double v) =>
+      _engineering ? Calculator.formatEngineering(v) : Calculator.format(v);
+
+  String _formatRoots(List<double> roots) {
+    const maxShown = 6;
+    final shown = roots.take(maxShown).map((r) => 'x = ${_fmt(r)}').join('\n');
+    return roots.length > maxShown
+        ? '$shown\n+${roots.length - maxShown} more'
+        : shown;
+  }
+
   void _calculate() {
     if (_expression.isEmpty) return;
+    _fraction = null;
     try {
-      final v = Calculator.evaluate(_expression, degrees: _degrees);
-      _fraction = Calculator.toFraction(_expression, v);
-      _result = _engineering
-          ? Calculator.formatEngineering(v)
-          : Calculator.format(v);
+      if (_expression.contains('=')) {
+        final roots = Calculator.solve(_expression, degrees: _degrees);
+        _result = roots.isEmpty
+            ? 'No solution from -100 to 100'
+            : _formatRoots(roots);
+      } else {
+        final v = Calculator.evaluate(_expression, degrees: _degrees);
+        _fraction = Calculator.toFraction(_expression, v);
+        _result = _fmt(v);
+      }
     } on FormatException catch (e) {
       _result = e.message;
       _fraction = null;
@@ -86,6 +104,10 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
           _fraction = null;
         case '=':
           _calculate();
+        case 'EQ':
+          _expression += '=';
+          _result = '';
+          _fraction = null;
         default:
           _expression += key;
           _result = '';
@@ -105,6 +127,8 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
         return 'tan⁻¹';
       case '×10^':
         return '×10ˣ';
+      case 'EQ':
+        return 'A=B';
     }
     return key.length > 1 ? key.replaceAll('(', '') : key;
   }
@@ -171,7 +195,9 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
         ],
       );
     }
-    return Text(_result, style: TextStyle(fontSize: 28, color: scheme.primary));
+        return Text(_result,
+        textAlign: TextAlign.end,
+        style: TextStyle(fontSize: 28, color: scheme.primary));
   }
 
   @override
@@ -203,21 +229,25 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
                 ],
               ),
             ),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text(
-                      _expression,
-                      textAlign: TextAlign.end,
-                      style: const TextStyle(fontSize: 36),
-                    ),
-                    const SizedBox(height: 8),
-                    _buildResult(),
-                  ],
+                        Expanded(
+              child: Align(
+                alignment: Alignment.bottomRight,
+                child: SingleChildScrollView(
+                  reverse: true,
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        _expression,
+                        textAlign: TextAlign.end,
+                        style: const TextStyle(fontSize: 36),
+                      ),
+                      const SizedBox(height: 8),
+                      _buildResult(),
+                    ],
+                  ),
                 ),
               ),
             ),
