@@ -37,8 +37,9 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
   bool _degrees = false;
   bool _engineering = false;
 
-  static const _sciKeys = [
+    static const _sciKeys = [
     ['sin(', 'cos(', 'tan(', '^'],
+    ['asin(', 'acos(', 'atan(', '×10^'],
     ['ln(', '√(', 'π', 'log('],
   ];
 

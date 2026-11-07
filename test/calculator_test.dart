@@ -56,4 +56,17 @@ void main() {
     expect(Calculator.toFraction('2+3', 5), null);
     expect(Calculator.toFraction('sqrt(2)÷2', 0.7071067811865476), null);
   });
+    test('inverse trig', () {
+    expect(Calculator.evaluate('asin(1)', degrees: true), closeTo(90, 1e-9));
+    expect(Calculator.evaluate('acos(0)', degrees: true), closeTo(90, 1e-9));
+    expect(Calculator.evaluate('atan(1)', degrees: true), closeTo(45, 1e-9));
+    expect(Calculator.evaluate('atan(1)'), closeTo(0.7853981634, 1e-9));
+    expect(() => Calculator.evaluate('asin(2)'), throwsFormatException);
+    expect(() => Calculator.evaluate('acos(-2)'), throwsFormatException);
+  });
+
+  test('×10^ entry', () {
+    expect(Calculator.evaluate('5×10^3'), 5000);
+    expect(Calculator.evaluate('2.5×10^-3'), closeTo(0.0025, 1e-15));
+  });
 }

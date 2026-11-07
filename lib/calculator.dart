@@ -196,6 +196,14 @@ class _Parser {
           throw const FormatException('Math error');
         }
         return _clean(math.tan(rad));
+              case 'asin':
+        if (x < -1 || x > 1) throw const FormatException('Math error');
+        return _clean(_toAngle(math.asin(x)));
+      case 'acos':
+        if (x < -1 || x > 1) throw const FormatException('Math error');
+        return _clean(_toAngle(math.acos(x)));
+      case 'atan':
+        return _clean(_toAngle(math.atan(x)));
       case 'sqrt':
         if (x < 0) throw const FormatException('Math error');
         return math.sqrt(x);
@@ -212,6 +220,8 @@ class _Parser {
 
   /// Turns sin(180°) = 1.2e-16 into 0.
   double _clean(double v) => v.abs() < 1e-12 ? 0 : v;
+    /// Converts an angle result to degrees when DEG mode is on.
+  double _toAngle(double rad) => degrees ? rad * 180 / math.pi : rad;
 
   bool _isLetter(int c) => c >= 97 && c <= 122;
 
