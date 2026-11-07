@@ -11,11 +11,17 @@ class CalculatorApp extends StatelessWidget {
     return MaterialApp(
       title: 'Engineering Calculator',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
+            theme: ThemeData(
         useMaterial3: true,
+        scaffoldBackgroundColor: const Color(0xFF0B0B0D),
         colorScheme: ColorScheme.fromSeed(
-          seedColor: Colors.teal,
+          seedColor: const Color(0xFFFF8F00),
           brightness: Brightness.dark,
+        ).copyWith(
+          primary: const Color(0xFFFF9800),
+          onPrimary: Colors.black,
+          surface: const Color(0xFF0B0B0D),
+          surfaceContainerHighest: const Color(0xFF25252A),
         ),
       ),
       home: const CalculatorScreen(),
@@ -87,22 +93,48 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
       }
     });
   }
+    static const _arcKeys = {'asin(', 'acos(', 'atan('};
 
-  Widget _buildKey(String key, {double height = 64, bool scientific = false}) {
+  String _label(String key) {
+    switch (key) {
+      case 'asin(':
+        return 'sin⁻¹';
+      case 'acos(':
+        return 'cos⁻¹';
+      case 'atan(':
+        return 'tan⁻¹';
+      case '×10^':
+        return '×10ˣ';
+    }
+    return key.length > 1 ? key.replaceAll('(', '') : key;
+  }
+    Widget _buildKey(String key, {double height = 64, bool scientific = false}) {
     final scheme = Theme.of(context).colorScheme;
-    final isOperator = '÷×-+='.contains(key);
-    final Color bg;
-    final Color fg;
+    final isOperator = '÷×-+='.contains(key) && key.length == 1;
+    final isArc = _arcKeys.contains(key);
+
+    Color bg;
+    Color fg;
+    BorderSide side = BorderSide.none;
+
     if (isOperator) {
       bg = scheme.primary;
       fg = scheme.onPrimary;
+    } else if (isArc) {
+      bg = const Color(0xFF2B1A08); // dark amber
+      fg = const Color(0xFFFFB74D);
+      side = const BorderSide(color: Color(0xFF8A5200), width: 1);
     } else if (scientific) {
-      bg = scheme.secondaryContainer;
-      fg = scheme.onSecondaryContainer;
+      bg = const Color(0xFF1A1A1F);
+      fg = const Color(0xFFFFB74D);
+    } else if (key == 'C') {
+      bg = const Color(0xFF25252A);
+      fg = scheme.primary;
     } else {
       bg = scheme.surfaceContainerHighest;
       fg = scheme.onSurface;
     }
+
     return Padding(
       padding: const EdgeInsets.all(4),
       child: SizedBox(
@@ -113,12 +145,13 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
             backgroundColor: bg,
             foregroundColor: fg,
             padding: EdgeInsets.zero,
+            side: side,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
             ),
           ),
           child: Text(
-            key.length > 1 ? key.replaceAll('(', '') : key, // "sin(" -> "sin", but keep "("
+            _label(key),
             style: TextStyle(fontSize: scientific ? 20 : 26),
           ),
         ),
