@@ -618,19 +618,50 @@ class _GraphScreenState extends State<GraphScreen> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final landscape =
+        MediaQuery.of(context).orientation == Orientation.landscape;
+    final Widget body;
+    if (landscape) {
+      // Graph on the left, keypad on the right.
+      body = Column(
+        children: [
+          _header(scheme),
+          Expanded(
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    children: [
+                      _functionRows(scheme),
+                      Expanded(child: _graph(scheme)),
+                      _info(scheme),
+                    ],
+                  ),
+                ),
+                if (_showPad)
+                  SizedBox(
+                    width: 340,
+                    child: SingleChildScrollView(child: _keypad(scheme)),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      );
+    } else {
+      body = Column(
+        children: [
+          _header(scheme),
+          _functionRows(scheme),
+          Expanded(child: _graph(scheme)),
+          _info(scheme),
+          if (_showPad) _keypad(scheme),
+        ],
+      );
+    }
     return Scaffold(
       resizeToAvoidBottomInset: false,
-      body: SafeArea(
-        child: Column(
-          children: [
-            _header(scheme),
-            _functionRows(scheme),
-            Expanded(child: _graph(scheme)),
-            _info(scheme),
-            if (_showPad) _keypad(scheme),
-          ],
-        ),
-      ),
+      body: SafeArea(child: body),
     );
   }
 
