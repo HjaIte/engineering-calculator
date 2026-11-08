@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'dart:math' as math;
 import 'package:engineering_calculator/matrix.dart';
 import 'package:engineering_calculator/stats.dart';
+import 'package:engineering_calculator/bitcalc.dart';
 
 void main() {
   test('basic arithmetic', () {
@@ -440,6 +441,34 @@ void main() {
     expect(parseNumberList('1, 2 3\n4.7k'), [1, 2, 3, 4700]);
     expect(parseNumberList('1 + 2; 5'), [3, 5]);
     expect(() => parseNumberList('1, abc'), throwsFormatException);
+  });
+
+  test('programmer calculator', () {
+    const u8 = BitCalc(bits: 8, signed: false);
+    expect(u8.evaluate('0xFF & 0x0F'), BigInt.from(15));
+    expect(u8.evaluate('1 << 7'), BigInt.from(128));
+    expect(u8.evaluate('255 + 1'), BigInt.zero);
+    expect(u8.evaluate('~0'), BigInt.from(255));
+
+    const s8 = BitCalc(bits: 8, signed: true);
+    expect(s8.evaluate('127 + 1'), BigInt.from(-128));
+    expect(s8.evaluate('0xFF'), BigInt.from(-1));
+    expect(s8.evaluate('-8 >> 1'), BigInt.from(-4));
+
+    const c = BitCalc();
+    expect(c.evaluate('0b1010 ^ 0b0110'), BigInt.from(12));
+    expect(c.evaluate('1 + 2 << 1'), BigInt.from(6));
+    expect(c.evaluate('6 & 3 | 8'), BigInt.from(10));
+    expect(c.evaluate('10 % 4'), BigInt.from(2));
+    expect(c.evaluate('-7 / 2'), BigInt.from(-3));
+    expect(c.evaluate('0xFFFF_FFFF'), BigInt.from(-1));
+    expect(() => c.evaluate('7 / 0'), throwsFormatException);
+    expect(() => c.evaluate('0x'), throwsFormatException);
+    expect(() => c.evaluate('12G'), throwsFormatException);
+
+    expect(const BitCalc(bits: 16).hex(BigInt.from(255)), '00FF');
+    expect(const BitCalc(bits: 8).bin(BigInt.from(5)), '0000 0101');
+    expect(const BitCalc(bits: 8).asSigned(BigInt.from(200)), BigInt.from(-56));
   });
 
 }
