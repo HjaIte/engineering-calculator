@@ -941,9 +941,10 @@ class Complex {
     return Complex((re * o.re + im * o.im) / d, (im * o.re - re * o.im) / d);
   }
 
-  Complex operator -() => Complex(-re, -im);
+  // 0.0 - x avoids producing -0.0, which would flip branch cuts (ln, sqrt, atan2).
+  Complex operator -() => Complex(0.0 - re, 0.0 - im);
 
-  Complex conj() => Complex(re, -im);
+  Complex conj() => Complex(re, 0.0 - im);
 
   /// Removes rounding noise like 1.2e-16 next to a much larger part.
   Complex cleaned() {

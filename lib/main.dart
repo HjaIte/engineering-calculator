@@ -146,7 +146,7 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
         final z = Calculator.evaluateComplex(_expression,
             degrees: _degrees,
             vars: _allVars,
-            complexVars: {if (_ansC != null) 'Ans': _ansC!});
+            complexVars: {'Ans': ?_ansC});
         _ansC = z;
         if (z.im == 0) _ans = z.re;
         _result = _fmtC(z);
