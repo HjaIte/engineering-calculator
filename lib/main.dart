@@ -23,7 +23,7 @@ class CalculatorApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Engineering Calculator',
+      title: 'EngCalc',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
