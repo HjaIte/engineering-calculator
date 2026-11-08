@@ -386,7 +386,7 @@ class _ResponseScreenState extends State<ResponseScreen> {
       bg = const Color(0xFF1A1A1F);
       fg = const Color(0xFFFFB74D);
     }
-    final label = k == 'V' ? _v : k.replaceAll('(', '');
+    final label = k == 'V' ? _v : (k.length > 1 ? k.replaceAll('(', '') : k);
     return Padding(
       padding: const EdgeInsets.all(2.5),
       child: SizedBox(
