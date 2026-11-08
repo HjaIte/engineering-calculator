@@ -2,6 +2,7 @@ import 'package:engineering_calculator/calculator.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'dart:math' as math;
 import 'package:engineering_calculator/matrix.dart';
+import 'package:engineering_calculator/stats.dart';
 
 void main() {
   test('basic arithmetic', () {
@@ -414,6 +415,31 @@ void main() {
     expect(() => Calculator.evaluate('sum(x,1,2.5)'), throwsFormatException);
     expect(() => Calculator.evaluate('integ(1÷x,0,1)'), throwsFormatException);
     expect(() => Calculator.evaluate('diff(x)'), throwsFormatException);
+  });
+
+  test('statistics', () {
+    final s = Stats.of([2, 4, 4, 4, 5, 5, 7, 9]);
+    expect(s.n, 8);
+    expect(s.mean, 5);
+    expect(s.median, 4.5);
+    expect(s.popStdev, closeTo(2, 1e-12));
+    expect(s.stdev, closeTo(math.sqrt(32 / 7), 1e-12));
+    expect(s.q1, 4);
+    expect(s.q3, 6);
+    expect(s.modes, [4]);
+    expect(Stats.of([1, 2, 3]).modes, isEmpty);
+    expect(() => Stats.of([]), throwsFormatException);
+
+    final f = linearFit([1, 2, 3, 4], [3, 5, 7, 9]);
+    expect(f.slope, closeTo(2, 1e-12));
+    expect(f.intercept, closeTo(1, 1e-12));
+    expect(f.r, closeTo(1, 1e-12));
+    expect(() => linearFit([1, 2], [1]), throwsFormatException);
+    expect(() => linearFit([1, 1], [1, 2]), throwsFormatException);
+
+    expect(parseNumberList('1, 2 3\n4.7k'), [1, 2, 3, 4700]);
+    expect(parseNumberList('1 + 2; 5'), [3, 5]);
+    expect(() => parseNumberList('1, abc'), throwsFormatException);
   });
 
 }
