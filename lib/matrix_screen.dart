@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'calculator.dart';
 import 'matrix.dart';
+import 'app_theme.dart';
 
 class _MatInput {
   _MatInput(List<List<String>> init)
@@ -210,7 +211,7 @@ class _MatrixScreenState extends State<MatrixScreen> {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: const Color(0xFF16161A),
+        color: Pal.card,
         borderRadius: BorderRadius.circular(16),
       ),
       child: Column(
@@ -252,7 +253,7 @@ class _MatrixScreenState extends State<MatrixScreen> {
                               decoration: InputDecoration(
                                 isDense: true,
                                 filled: true,
-                                fillColor: const Color(0xFF1F1F25),
+                                fillColor: Pal.cell,
                                 contentPadding: const EdgeInsets.symmetric(
                                     horizontal: 4, vertical: 10),
                                 border: OutlineInputBorder(
@@ -331,7 +332,7 @@ class _MatrixScreenState extends State<MatrixScreen> {
       width: double.infinity,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0xFF16161A),
+        color: Pal.card,
         borderRadius: BorderRadius.circular(16),
       ),
       child: Column(

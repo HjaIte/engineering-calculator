@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'calculator.dart';
 import 'components.dart';
+import 'app_theme.dart';
 
 InputDecoration _dec(String label, {String? error, String? hint}) {
   return InputDecoration(
@@ -9,7 +10,7 @@ InputDecoration _dec(String label, {String? error, String? hint}) {
     hintText: hint,
     errorText: error,
     filled: true,
-    fillColor: const Color(0xFF1A1A1F),
+    fillColor: Pal.panel,
     border: OutlineInputBorder(
       borderRadius: BorderRadius.circular(14),
       borderSide: BorderSide.none,
@@ -96,7 +97,7 @@ class _ESeriesTabState extends State<_ESeriesTab>
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0xFF16161A),
+        color: Pal.card,
         borderRadius: BorderRadius.circular(14),
       ),
       child: Row(
@@ -177,7 +178,7 @@ class _ESeriesTabState extends State<_ESeriesTab>
                 Chip(
                   label: Text(m.toString(), style: const TextStyle(fontSize: 12)),
                   visualDensity: VisualDensity.compact,
-                  backgroundColor: const Color(0xFF1A1A1F),
+                  backgroundColor: Pal.panel,
                   side: BorderSide.none,
                 ),
             ],
@@ -460,7 +461,7 @@ class _CircuitsTabState extends State<_CircuitsTab>
             margin: const EdgeInsets.only(top: 8),
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: const Color(0xFF16161A),
+              color: Pal.card,
               borderRadius: BorderRadius.circular(14),
             ),
             child: Row(

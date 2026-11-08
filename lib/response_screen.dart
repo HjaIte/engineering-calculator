@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'calculator.dart';
+import 'app_theme.dart';
 
 class ResponseScreen extends StatefulWidget {
   const ResponseScreen({super.key, this.vars = const {}});
@@ -234,7 +235,7 @@ class _ResponseScreenState extends State<ResponseScreen> {
         decoration: InputDecoration(
           isDense: true,
           filled: true,
-          fillColor: const Color(0xFF1A1A1F),
+          fillColor: Pal.panel,
           contentPadding:
               const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           prefixText: _discrete ? 'H(z) = ' : 'H(s) = ',
@@ -377,14 +378,14 @@ class _ResponseScreenState extends State<ResponseScreen> {
       bg = scheme.primary;
       fg = scheme.onPrimary;
     } else if (k == '⌫' || k == 'C') {
-      bg = const Color(0xFF25252A);
+      bg = Pal.keyAlt;
       fg = scheme.primary;
     } else if (isDigit) {
       bg = scheme.surfaceContainerHighest;
       fg = scheme.onSurface;
     } else {
-      bg = const Color(0xFF1A1A1F);
-      fg = const Color(0xFFFFB74D);
+      bg = Pal.panel;
+      fg = Pal.sciFg;
     }
     final label = k == 'V' ? _v : (k.length > 1 ? k.replaceAll('(', '') : k);
     return Padding(

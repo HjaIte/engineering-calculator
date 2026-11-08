@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'calculator.dart';
 import 'stats.dart';
+import 'app_theme.dart';
 
 class StatsScreen extends StatefulWidget {
   const StatsScreen({super.key, this.vars = const {}});
@@ -42,7 +43,7 @@ class _StatsScreenState extends State<StatsScreen> {
         labelText: label,
         hintText: hint,
         filled: true,
-        fillColor: const Color(0xFF1A1A1F),
+        fillColor: Pal.panel,
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
           borderSide: BorderSide.none,
@@ -57,7 +58,7 @@ class _StatsScreenState extends State<StatsScreen> {
       width: 150,
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: const Color(0xFF16161A),
+        color: Pal.card,
         borderRadius: BorderRadius.circular(12),
       ),
       child: Column(

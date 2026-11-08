@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'bitcalc.dart';
+import 'app_theme.dart';
 
 class ProgrammerScreen extends StatefulWidget {
   const ProgrammerScreen({super.key});
@@ -164,7 +165,7 @@ class _ProgrammerScreenState extends State<ProgrammerScreen> {
                 decoration: InputDecoration(
                   isDense: true,
                   filled: true,
-                  fillColor: const Color(0xFF1A1A1F),
+                  fillColor: Pal.panel,
                   hintText: '0xFF & 0b1010',
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(14),
@@ -245,17 +246,17 @@ class _ProgrammerScreenState extends State<ProgrammerScreen> {
     final Color bg;
     final Color fg;
     if (k == '⌫' || k == 'CLR') {
-      bg = const Color(0xFF25252A);
+      bg = Pal.keyAlt;
       fg = scheme.primary;
     } else if (isDigit) {
       bg = scheme.surfaceContainerHighest;
       fg = scheme.onSurface;
     } else if (isHex) {
-      bg = const Color(0xFF2B1A08);
-      fg = const Color(0xFFFFB74D);
+      bg = Pal.arcBg;
+      fg = Pal.sciFg;
     } else {
-      bg = const Color(0xFF1A1A1F);
-      fg = const Color(0xFFFFB74D);
+      bg = Pal.panel;
+      fg = Pal.sciFg;
     }
     return Padding(
       padding: const EdgeInsets.all(2.5),

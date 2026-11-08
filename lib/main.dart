@@ -641,14 +641,14 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
       bg = scheme.primary;
       fg = scheme.onPrimary;
     } else if (isArc) {
-      bg = const Color(0xFF2B1A08); // dark amber
-      fg = const Color(0xFFFFB74D);
-      side = const BorderSide(color: Color(0xFF8A5200), width: 1);
+      bg = Pal.arcBg; // dark amber
+      fg = Pal.sciFg;
+      side = BorderSide(color: Pal.arcBorder, width: 1);
     } else if (scientific) {
-      bg = const Color(0xFF1A1A1F);
-      fg = const Color(0xFFFFB74D);
+      bg = Pal.panel;
+      fg = Pal.sciFg;
     } else if (key == 'C') {
-      bg = const Color(0xFF25252A);
+      bg = Pal.keyAlt;
       fg = scheme.primary;
     } else {
       bg = scheme.surfaceContainerHighest;

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'calculator.dart';
 import 'units.dart';
+import 'app_theme.dart';
 
 class ConverterScreen extends StatefulWidget {
   const ConverterScreen({super.key});
@@ -36,7 +37,7 @@ class _ConverterScreenState extends State<ConverterScreen> {
       value: value,
       isExpanded: true,
       underline: const SizedBox(),
-      dropdownColor: const Color(0xFF1A1A1F),
+      dropdownColor: Pal.panel,
       items: [
         for (var i = 0; i < _c.units.length; i++)
           DropdownMenuItem(
@@ -111,7 +112,7 @@ class _ConverterScreenState extends State<ConverterScreen> {
                 style: const TextStyle(fontSize: 24),
                 decoration: InputDecoration(
                   filled: true,
-                  fillColor: const Color(0xFF1A1A1F),
+                  fillColor: Pal.panel,
                   hintText: '1   or   4.7k',
                   errorText: error,
                   border: OutlineInputBorder(
