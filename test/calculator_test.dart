@@ -322,4 +322,12 @@ void main() {
     expect(Calculator.evaluateComplex('1∥i').abs, closeTo(0.70710678, 1e-6));
   });
 
+    test('derivative', () {
+    expect(FunctionPlot('x^2').derivative(3), closeTo(6, 1e-7));
+    expect(FunctionPlot('sin(x)').derivative(0), closeTo(1, 1e-9));
+    expect(FunctionPlot('1÷x').derivative(2), closeTo(-0.25, 1e-8));
+    // Undefined nearby: sqrt(x) is NaN for negative x.
+    expect(FunctionPlot('sqrt(x)').derivative(-5).isNaN, isTrue);
+  });
+
 }

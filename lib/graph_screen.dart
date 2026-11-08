@@ -36,9 +36,10 @@ class _Fn {
 }
 
 class _Trace {
-  const _Trace(this.curve, this.x, this.y);
+  const _Trace(this.curve, this.x, this.y, [this.slope]);
   final int curve;
   final double x, y;
+  final double? slope;
 }
 
 class _Integral {
@@ -467,7 +468,7 @@ class _GraphScreenState extends State<GraphScreen> {
       }
     }
     if (best != null) {
-      setState(() => _trace = _Trace(best!.curve, best.x, best.y));
+      setState(() => _trace = _traceFor(best!.curve, best.x, best.y));
       return;
     }
 
@@ -487,7 +488,7 @@ class _GraphScreenState extends State<GraphScreen> {
       }
     }
     setState(
-        () => _trace = bestCurve == null ? null : _Trace(bestCurve, x, bestY));
+        () => _trace = bestCurve == null ? null : _traceFor(bestCurve, x, bestY));
   }
 
   /// z-plane tap: snap to a zero or pole, else read f at that point.
@@ -688,10 +689,24 @@ class _GraphScreenState extends State<GraphScreen> {
             icon: Icon(_showPad ? Icons.keyboard_hide : Icons.keyboard),
             onPressed: () => setState(() => _showPad = !_showPad),
           ),
-          _iconBtn(
-            tooltip: 'Reset view',
-            icon: const Icon(Icons.center_focus_strong),
-            onPressed: () => setState(() => _replot(resetView: true)),
+          PopupMenuButton<String>(
+            tooltip: 'More',
+            icon: const Icon(Icons.more_vert),
+            style: IconButton.styleFrom(
+              padding: EdgeInsets.zero,
+              minimumSize: const Size(36, 36),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            onSelected: (v) {
+              if (v == 'reset') setState(() => _replot(resetView: true));
+              if (v == 'table') _tableSheet();
+            },
+            itemBuilder: (_) => [
+              const PopupMenuItem(value: 'reset', child: Text('Reset view')),
+              if (!_plane)
+                const PopupMenuItem(
+                    value: 'table', child: Text('Table of values')),
+            ],
           ),
           const SizedBox(width: 4),
           ActionChip(
@@ -988,6 +1003,10 @@ class _GraphScreenState extends State<GraphScreen> {
       final label = _multi ? 'f${t.curve + 1}    ' : '';
       lines.add(_infoLine(_curveColors[t.curve],
           '${label}x = ${_num(t.x)}    y = ${_num(t.y)}'));
+      if (t.slope != null) {
+        lines.add(_infoLine(_curveColors[t.curve],
+            "f'(x) = ${_num(t.slope!)}    tangent: y = ${_tangent(t)}"));
+      }
     }
     final g = _integral;
     if (g != null && g.curve < _fns.length) {
@@ -1050,7 +1069,7 @@ class _GraphScreenState extends State<GraphScreen> {
       side: BorderSide.none,
       visualDensity: VisualDensity.compact,
       materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      onPressed: () => setState(() => _trace = _Trace(p.curve, p.x, p.y)),
+      onPressed: () => setState(() => _trace = _traceFor(p.curve, p.x, p.y)),
     );
   }
 
@@ -1122,6 +1141,149 @@ class _GraphScreenState extends State<GraphScreen> {
             style: TextStyle(fontSize: (isDigit || isOp) ? 20 : 16),
           ),
         ),
+      ),
+    );
+  }
+  _Trace _traceFor(int curve, double x, double y) {
+    final m = _fns[curve].plot.derivative(x);
+    return _Trace(curve, x, y, m.isFinite ? m : null);
+  }
+
+  String _tangent(_Trace t) {
+    final m = t.slope!;
+    final b = t.y - m * t.x;
+    if (b.abs() < 1e-9) return '${_num(m)}x';
+    return '${_num(m)}x ${b < 0 ? '-' : '+'} ${_num(b.abs())}';
+  }
+  void _tableSheet() {
+    final choices = [
+      for (var i = 0; i < _fns.length; i++)
+        if (_fns[i].ok) i,
+    ];
+    if (choices.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Enter a valid function first')),
+      );
+      return;
+    }
+    var sel = choices.contains(_active) ? _active : choices.first;
+    final step0 = _niceStep((_xMax - _xMin) / 20);
+    final startCtl =
+        TextEditingController(text: _num((_xMin / step0).ceil() * step0));
+    final stepCtl = TextEditingController(text: _num(step0));
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) {
+          double? x0, dx;
+          try {
+            x0 = Calculator.evaluate(startCtl.text, vars: widget.vars);
+            dx = Calculator.evaluate(stepCtl.text, vars: widget.vars);
+          } on FormatException {
+            x0 = null;
+          }
+          final f = _fns[sel].plot;
+          Widget cell(String s, {bool head = false}) => Expanded(
+                child: Text(s,
+                    style: TextStyle(
+                        fontSize: 15,
+                        color: head ? const Color(0xFF8A8A94) : null)),
+              );
+          return SafeArea(
+            child: Padding(
+              padding:
+                  EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.of(ctx).size.height * 0.75,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const ListTile(
+                      title: Text('Table of values',
+                          style: TextStyle(fontSize: 20)),
+                    ),
+                    if (choices.length > 1)
+                      Wrap(
+                        spacing: 8,
+                        children: [
+                          for (final i in choices)
+                            ChoiceChip(
+                              label: Text('f${i + 1}'),
+                              selected: sel == i,
+                              onSelected: (_) => setSheet(() => sel = i),
+                            ),
+                        ],
+                      ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: startCtl,
+                              autocorrect: false,
+                              decoration:
+                                  const InputDecoration(labelText: 'Start x'),
+                              onChanged: (_) => setSheet(() {}),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: TextField(
+                              controller: stepCtl,
+                              autocorrect: false,
+                              decoration:
+                                  const InputDecoration(labelText: 'Step'),
+                              onChanged: (_) => setSheet(() {}),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                      child: Row(children: [
+                        cell('x', head: true),
+                        cell('f(x)', head: true),
+                        cell("f'(x)", head: true),
+                      ]),
+                    ),
+                    if (x0 == null || dx == null)
+                      const Padding(
+                        padding: EdgeInsets.all(16),
+                        child: Text('Invalid start or step'),
+                      )
+                    else
+                      Flexible(
+                        child: ListView.builder(
+                          shrinkWrap: true,
+                          itemCount: 25,
+                          itemBuilder: (_, i) {
+                            final x = x0! + i * dx!;
+                            final y = f.at(x);
+                            final d = f.derivative(x);
+                            return Padding(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 16, vertical: 3),
+                              child: Row(children: [
+                                cell(_num(x)),
+                                cell(y.isFinite ? _num(y) : '—'),
+                                cell(d.isFinite ? _num(d) : '—'),
+                              ]),
+                            );
+                          },
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
       ),
     );
   }
@@ -1330,6 +1492,18 @@ class _GraphPainter extends CustomPainter {
     final t = trace;
     if (t != null) {
       final color = _curveColors[t.curve];
+      final m = t.slope;
+      if (m != null) {
+        double sy(double x) =>
+            py(t.y + m * (x - t.x)).clamp(-1e5, 1e5).toDouble();
+        canvas.drawLine(
+          Offset(px(xMin), sy(xMin)),
+          Offset(px(xMax), sy(xMax)),
+          Paint()
+            ..color = Colors.white.withValues(alpha: 0.55)
+            ..strokeWidth = 1.5,
+        );
+      }
       final c = Offset(px(t.x), py(t.y));
       final line = Paint()
         ..color = color.withValues(alpha: 0.5)

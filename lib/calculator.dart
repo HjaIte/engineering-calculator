@@ -962,6 +962,16 @@ class FunctionPlot {
     }
     return (a + b) / 2;
   }
+
+  /// f'(x) by a five-point stencil. NaN where f is undefined nearby.
+  double derivative(double x) {
+    final h = 1e-3 * (1 + x.abs());
+    final a = at(x - 2 * h), b = at(x - h), c = at(x + h), d = at(x + 2 * h);
+    if (!(a.isFinite && b.isFinite && c.isFinite && d.isFinite)) {
+      return double.nan;
+    }
+    return (a - 8 * b + 8 * c - d) / (12 * h);
+  }
 }
 
 /// A complex number a + bi.
