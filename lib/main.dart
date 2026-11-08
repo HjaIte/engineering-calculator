@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'calculator.dart';
 import 'graph_screen.dart';
+import 'dart:convert';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() => runApp(const CalculatorApp());
 
@@ -98,7 +100,6 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
         _NumFmt.eng => Calculator.formatEngineering(v),
         _NumFmt.si => Calculator.formatSI(v),
       };
-  Future<void> _save() async {}
 
   String _fmtC(Complex z) => Calculator.formatComplex(z,
       engineering: _numFmt == _NumFmt.eng,
@@ -175,6 +176,7 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
       _result = e.message;
       _fraction = null;
     }
+    _save();
   }
 
   /// True for "-( ... )" where the first "(" closes at the very end.
@@ -246,6 +248,7 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
                     setState(() {
                       _stored.remove(name);
                     });
+                    _save();
                     setSheet(() {});
                   },
                   trailing: TextButton(
@@ -255,6 +258,7 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
                             setState(() {
                               _stored[name] = _ans!;
                             });
+                            _save();
                             setSheet(() {});
                           },
                     child: const Text('Store Ans'),
@@ -287,6 +291,7 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
                         ? null
                         : () {
                             setState(_history.clear);
+                            _save();
                             setSheet(() {});
                           },
                     child: const Text('Clear'),
@@ -384,6 +389,60 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
         return 'Im';
     }
     return key.length > 1 ? key.replaceAll('(', '') : key;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final p = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    setState(() {
+      _degrees = p.getBool('degrees') ?? false;
+      _numFmt = _NumFmt.values[(p.getInt('numFmt') ?? 0).clamp(0, 2).toInt()];
+      _cmode = _CMode.values[(p.getInt('cmode') ?? 0).clamp(0, 2).toInt()];
+      _sciOpen = p.getBool('sciOpen') ?? false;
+      _ans = p.getDouble('ans');
+      _ansC = _ans == null ? null : Complex(_ans!);
+      try {
+        final vars = jsonDecode(p.getString('vars') ?? '{}') as Map<String, dynamic>;
+        _stored.clear();
+        vars.forEach((k, v) => _stored[k] = (v as num).toDouble());
+        final hist = jsonDecode(p.getString('history') ?? '[]') as List<dynamic>;
+        _history.clear();
+        for (final h in hist) {
+          final m = h as Map<String, dynamic>;
+          _history.add(_HistoryEntry(m['e'] as String, m['r'] as String));
+        }
+      } catch (_) {
+        // Corrupt data: start fresh.
+      }
+    });
+  }
+
+  Future<void> _save() async {
+    // Read the state now, write later.
+    final degrees = _degrees, numFmt = _numFmt.index, cmode = _cmode.index;
+    final sciOpen = _sciOpen, ans = _ans;
+    final vars = jsonEncode(_stored);
+    final hist = jsonEncode([
+      for (final h in _history) {'e': h.expression, 'r': h.result},
+    ]);
+    final p = await SharedPreferences.getInstance();
+    await p.setBool('degrees', degrees);
+    await p.setInt('numFmt', numFmt);
+    await p.setInt('cmode', cmode);
+    await p.setBool('sciOpen', sciOpen);
+    await p.setString('vars', vars);
+    await p.setString('history', hist);
+    if (ans == null) {
+      await p.remove('ans');
+    } else {
+      await p.setDouble('ans', ans);
+    }
   }
 
   Widget _buildKey(String key, {double height = 64, bool scientific = false}) {
