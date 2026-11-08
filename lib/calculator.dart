@@ -5,10 +5,11 @@ class Calculator {
   /// Evaluates an expression like "2+3×4" or "sin(30)+√(16)".
   /// Throws FormatException on bad input.
   static double evaluate(String input,
-    {bool degrees = false, Map<String, double> vars = const {}}) {
+      {bool degrees = false, Map<String, double> vars = const {}}) {
     return _Parser(_normalize(input), degrees, vars).parse();
   }
-    /// Exact result as a fraction, or null if the expression can't be done
+
+  /// Exact result as a fraction, or null if the expression can't be done
   /// exactly (functions, constants, variables, roots, huge numbers).
   static Rational? evaluateExact(String input) {
     try {
@@ -20,7 +21,7 @@ class Calculator {
     }
   }
 
-    static Map<String, Complex> _lift(Map<String, double> v) =>
+  static Map<String, Complex> _lift(Map<String, double> v) =>
       {for (final e in v.entries) e.key: Complex(e.value)};
 
   /// Evaluates with complex numbers. `i` is the imaginary unit and
@@ -33,10 +34,66 @@ class Calculator {
     return _ComplexParser(_normalize(input), degrees, all).parse().cleaned();
   }
 
+  static String _normalize(String input) => input
+      .replaceAll('||', '∥')
+      .replaceAll('×', '*')
+      .replaceAll('÷', '/')
+      .replaceAll('√', 'sqrt')
+      .replaceAll('π', 'pi');
+
+  /// Normal format: 5.0 -> "5", 0.30000000000000004 -> "0.3".
+  static String format(double v) {
+    if (v == v.roundToDouble() && v.abs() < 1e15) {
+      return v.toInt().toString();
+    }
+    var s = v.toStringAsPrecision(12);
+    if (s.contains('e')) return s;
+    return _stripZeros(s);
+  }
+
+  /// Engineering format: exponent is always a multiple of 3,
+  /// mantissa between 1 and 999.  12345.678 -> "12.3457×10³".
+  static String formatEngineering(double v, {int sig = 6}) {
+    if (v == 0) return '0';
+    var exp = (math.log(v.abs()) / math.ln10 / 3).floor() * 3;
+    var m = v / math.pow(10, exp);
+    // Rounding (or log precision) can push the mantissa to 1000.
+    if (double.parse(m.abs().toStringAsPrecision(sig)) >= 1000) {
+      exp += 3;
+      m = v / math.pow(10, exp);
+    }
+    final s = _stripZeros(m.toStringAsPrecision(sig));
+    if (exp == 0) return s;
+    return '$s×10${_superscript(exp)}';
+  }
+
+  static const _siSymbol = {
+    -12: 'p', -9: 'n', -6: 'µ', -3: 'm', 0: '', 3: 'k', 6: 'M', 9: 'G',
+  };
+
+  /// SI prefix format: 4700 -> "4.7k", 0.0033 -> "3.3m".
+  /// Outside p..G it falls back to engineering format.
+  static String formatSI(double v, {int sig = 6}) {
+    if (v == 0) return '0';
+    var exp = (math.log(v.abs()) / math.ln10 / 3).floor() * 3;
+    var m = v / math.pow(10, exp);
+    if (double.parse(m.abs().toStringAsPrecision(sig)) >= 1000) {
+      exp += 3;
+      m = v / math.pow(10, exp);
+    }
+    final p = _siSymbol[exp];
+    if (p == null) return formatEngineering(v, sig: sig);
+    return _stripZeros(m.toStringAsPrecision(sig)) + p;
+  }
+
   /// "3+4i", "-2i", "5∠53.1301°" ...
   static String formatComplex(Complex z,
-      {bool engineering = false, bool polar = false, bool degrees = false}) {
-    String f(double v) => engineering ? formatEngineering(v) : format(v);
+      {bool engineering = false,
+      bool si = false,
+      bool polar = false,
+      bool degrees = false}) {
+    String f(double v) =>
+        si ? formatSI(v) : (engineering ? formatEngineering(v) : format(v));
     if (polar) {
       final r = z.abs;
       if (r == 0) return '0';
@@ -52,6 +109,84 @@ class Calculator {
     final imText = z.im.abs() == 1 ? '' : f(z.im.abs());
     if (z.re == 0) return '${z.im < 0 ? '-' : ''}${imText}i';
     return '${f(z.re)}${z.im < 0 ? '-' : '+'}${imText}i';
+  }
+
+  /// Solves an equation like "x^2=4" for x by scanning [min, max] for roots.
+  /// Input without "=" is treated as `expression = 0`.
+  static List<double> solve(String equation,
+      {String variable = 'x',
+      bool degrees = false,
+      Map<String, double> vars = const {},
+      double min = -100,
+      double max = 100,
+      int steps = 8000}) {
+    final parts = equation.split('=');
+    if (parts.length > 2) throw const FormatException('Only one = allowed');
+    final lhs = _normalize(parts[0]);
+    final rhs = parts.length == 2 ? _normalize(parts[1]) : '0';
+    if (lhs.trim().isEmpty || rhs.trim().isEmpty) {
+      throw const FormatException('Incomplete equation');
+    }
+
+    FormatException? lastError;
+    double f(double v) {
+      try {
+        final all = {...vars, variable: v};
+        return _Parser(lhs, degrees, all).parse() -
+            _Parser(rhs, degrees, all).parse();
+      } on FormatException catch (e) {
+        lastError = e;
+        return double.nan;
+      }
+    }
+
+    final h = (max - min) / steps;
+    final xs = [for (var i = 0; i <= steps; i++) min + i * h];
+    final ys = [for (final x in xs) f(x)];
+
+    // Syntax errors show up as NaN everywhere, so report the real message.
+    if (ys.every((y) => y.isNaN)) {
+      throw lastError ?? const FormatException('No solution found');
+    }
+    if (ys.every((y) => y == 0)) {
+      throw const FormatException('True for every x');
+    }
+
+    final roots = <double>[];
+
+    // 1) Sign changes between neighbouring samples -> bisection.
+    for (var i = 0; i < steps; i++) {
+      final ya = ys[i], yb = ys[i + 1];
+      if (ya.isNaN || yb.isNaN) continue;
+      if (ya == 0) {
+        roots.add(xs[i]);
+      } else if (ya.sign * yb.sign < 0) {
+        final r = _bisect(f, xs[i], xs[i + 1]);
+        // A real root is far smaller than the samples; a pole (1/x) is not.
+        if (f(r).abs() <= math.min(ya.abs(), yb.abs())) roots.add(r);
+      }
+    }
+
+    // 2) Touching roots like (x-1)^2 never change sign: look for minima of |f|.
+    for (var i = 1; i < steps; i++) {
+      final a = ys[i - 1], b = ys[i], c = ys[i + 1];
+      if (a.isNaN || b.isNaN || c.isNaN || b == 0) continue;
+      if (a.sign == b.sign &&
+          b.sign == c.sign &&
+          b.abs() < a.abs() &&
+          b.abs() <= c.abs()) {
+        final r = _minimize(f, xs[i - 1], xs[i + 1]);
+        if (f(r).abs() < 1e-9) roots.add(r);
+      }
+    }
+
+    roots.sort();
+    final out = <double>[];
+    for (final r in roots) {
+      final v = r.abs() < 1e-12 ? 0.0 : r;
+      if (out.isEmpty || (v - out.last).abs() > 1e-7) out.add(v);
+    }
+    return out;
   }
 
   /// Solves an equation in the complex plane (all roots near the origin).
@@ -132,116 +267,6 @@ class Calculator {
         ? p.im.compareTo(q.im)
         : p.re.compareTo(q.re));
     return found;
-  }
-
-  static String _normalize(String input) => input
-      .replaceAll('×', '*')
-      .replaceAll('÷', '/')
-      .replaceAll('√', 'sqrt')
-      .replaceAll('π', 'pi');
-
-  /// Normal format: 5.0 -> "5", 0.30000000000000004 -> "0.3".
-  static String format(double v) {
-    if (v == v.roundToDouble() && v.abs() < 1e15) {
-      return v.toInt().toString();
-    }
-    var s = v.toStringAsPrecision(12);
-    if (s.contains('e')) return s;
-    return _stripZeros(s);
-  }
-
-  /// Engineering format: exponent is always a multiple of 3,
-  /// mantissa between 1 and 999.  12345.678 -> "12.3457×10³".
-  static String formatEngineering(double v, {int sig = 6}) {
-    if (v == 0) return '0';
-    var exp = (math.log(v.abs()) / math.ln10 / 3).floor() * 3;
-    var m = v / math.pow(10, exp);
-    // Rounding (or log precision) can push the mantissa to 1000.
-    if (double.parse(m.abs().toStringAsPrecision(sig)) >= 1000) {
-      exp += 3;
-      m = v / math.pow(10, exp);
-    }
-    final s = _stripZeros(m.toStringAsPrecision(sig));
-    if (exp == 0) return s;
-    return '$s×10${_superscript(exp)}';
-  }
-
-    /// Solves an equation like "x^2=4" for x by scanning [min, max] for roots.
-    /// Input without "=" is treated as `expression = 0`.
-    static List<double> solve(String equation,
-      {String variable = 'x',
-      bool degrees = false,
-      Map<String, double> vars = const {},
-      double min = -100,
-      double max = 100,
-      int steps = 8000}) {
-    final parts = equation.split('=');
-    if (parts.length > 2) throw const FormatException('Only one = allowed');
-    final lhs = _normalize(parts[0]);
-    final rhs = parts.length == 2 ? _normalize(parts[1]) : '0';
-    if (lhs.trim().isEmpty || rhs.trim().isEmpty) {
-      throw const FormatException('Incomplete equation');
-    }
-
-    FormatException? lastError;
-        double f(double v) {
-      try {
-        final all = {...vars, variable: v};
-        return _Parser(lhs, degrees, all).parse() -
-            _Parser(rhs, degrees, all).parse();
-      } on FormatException catch (e) {
-        lastError = e;
-        return double.nan;
-      }
-    }
-
-    final h = (max - min) / steps;
-    final xs = [for (var i = 0; i <= steps; i++) min + i * h];
-    final ys = [for (final x in xs) f(x)];
-
-    // Syntax errors show up as NaN everywhere, so report the real message.
-    if (ys.every((y) => y.isNaN)) {
-      throw lastError ?? const FormatException('No solution found');
-    }
-    if (ys.every((y) => y == 0)) {
-      throw const FormatException('True for every x');
-    }
-
-    final roots = <double>[];
-
-    // 1) Sign changes between neighbouring samples -> bisection.
-    for (var i = 0; i < steps; i++) {
-      final ya = ys[i], yb = ys[i + 1];
-      if (ya.isNaN || yb.isNaN) continue;
-      if (ya == 0) {
-        roots.add(xs[i]);
-      } else if (ya.sign * yb.sign < 0) {
-        final r = _bisect(f, xs[i], xs[i + 1]);
-        // A real root is far smaller than the samples; a pole (1/x) is not.
-        if (f(r).abs() <= math.min(ya.abs(), yb.abs())) roots.add(r);
-      }
-    }
-
-    // 2) Touching roots like (x-1)^2 never change sign: look for minima of |f|.
-    for (var i = 1; i < steps; i++) {
-      final a = ys[i - 1], b = ys[i], c = ys[i + 1];
-      if (a.isNaN || b.isNaN || c.isNaN || b == 0) continue;
-      if (a.sign == b.sign &&
-          b.sign == c.sign &&
-          b.abs() < a.abs() &&
-          b.abs() <= c.abs()) {
-        final r = _minimize(f, xs[i - 1], xs[i + 1]);
-        if (f(r).abs() < 1e-9) roots.add(r);
-      }
-    }
-
-    roots.sort();
-    final out = <double>[];
-    for (final r in roots) {
-      final v = r.abs() < 1e-12 ? 0.0 : r;
-      if (out.isEmpty || (v - out.last).abs() > 1e-7) out.add(v);
-    }
-    return out;
   }
 
   static double _bisect(double Function(double) f, double a, double b) {
@@ -505,7 +530,10 @@ class _Parser {
     if (v == null) {
       throw const FormatException('Invalid number');
     }
-    return v;
+    final e = _siAt(s, pos);
+    if (e == null) return v;
+    pos++;
+    return e >= 0 ? v * math.pow(10, e) : v / math.pow(10, -e);
   }
 
   bool _eat(String c) {
@@ -521,6 +549,11 @@ class _Parser {
     while (pos < s.length && s[pos] == ' ') {
       pos++;
     }
+  }
+  double _parallel(double a, double b) {
+    if (a == 0 || b == 0) return 0;
+    if (a + b == 0) throw const FormatException('Cannot divide by zero');
+    return a * b / (a + b);
   }
 }
 
@@ -617,6 +650,12 @@ class _RationalParser {
         v = _check(v / _unary());
       } else if (_startsParen()) {
         v = _check(v * _unary()); // implicit: 2(1÷2)
+      } else if (_eat('∥')) {
+        final b = _unary();
+        v = (v.numerator == BigInt.zero || b.numerator == BigInt.zero)
+            ? Rational(BigInt.zero)
+            : _check(v * b / (v + b));
+      } else if (_startsParen()) {
       } else {
         return v;
       }
@@ -692,8 +731,15 @@ class _RationalParser {
     }
     final whole = parts[0].isEmpty ? '0' : parts[0];
     final frac = parts.length == 2 ? parts[1] : '';
-    return Rational(
+    var r = Rational(
         BigInt.parse(whole + frac), BigInt.from(10).pow(frac.length));
+    final e = _siAt(s, pos);
+    if (e != null) {
+      pos++;
+      final f = Rational(BigInt.from(10).pow(e.abs()));
+      r = e >= 0 ? r * f : r / f;
+    }
+    return r;
   }
 
   Rational _check(Rational r) {
@@ -1057,11 +1103,21 @@ class _ComplexParser {
       if (_eat('+')) {
         v = v + _term();
       } else if (_eat('-')) {
+      } else if (_eat('∥')) {
+        v = _parallel(v, _unary());
+      } else if (_startsOperand()) {
         v = v - _term();
       } else {
         return v;
       }
     }
+  }
+
+  Complex _parallel(Complex a, Complex b) {
+    if (a.abs == 0 || b.abs == 0) return Complex.zero;
+    final sum = a + b;
+    if (sum.abs == 0) throw const FormatException('Cannot divide by zero');
+    return a * b / sum;
   }
 
   Complex _term() {
@@ -1082,6 +1138,9 @@ class _ComplexParser {
         v = v * Complex(math.cos(rad), math.sin(rad));
       } else if (_startsOperand()) {
         v = v * _unary(); // implicit: 2i, 2(1+i), 3sin(z)
+      } else if (_eat('∥')) {
+        v = _parallel(v, _unary());
+      } else if (_startsOperand()) {
       } else {
         return v;
       }
@@ -1220,7 +1279,10 @@ class _ComplexParser {
     if (start == pos) throw const FormatException('Invalid expression');
     final v = double.tryParse(s.substring(start, pos));
     if (v == null) throw const FormatException('Invalid number');
-    return Complex(v);
+    final e = _siAt(s, pos);
+    if (e == null) return Complex(v);
+    pos++;
+    return Complex(e >= 0 ? v * math.pow(10, e) : v / math.pow(10, -e));
   }
 
   bool _eat(String c) {
@@ -1388,4 +1450,20 @@ void _putHsv(Uint8List px, int o, double h, double s, double v) {
   px[o + 1] = (g * 255).round();
   px[o + 2] = (b * 255).round();
   px[o + 3] = 255;
+}
+const _siExp = {
+  'p': -12, 'n': -9, 'u': -6, 'µ': -6, 'm': -3, 'k': 3, 'M': 6, 'G': 9,
+};
+
+/// Exponent of an SI prefix at s[pos], if it directly follows a number and
+/// is not the start of a longer name (so "2pi" is not 2 pico-i).
+int? _siAt(String s, int pos) {
+  if (pos >= s.length) return null;
+  final e = _siExp[s[pos]];
+  if (e == null) return null;
+  if (pos + 1 < s.length) {
+    final c = s.codeUnitAt(pos + 1);
+    if ((c >= 97 && c <= 122) || (c >= 65 && c <= 90)) return null;
+  }
+  return e;
 }

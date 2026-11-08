@@ -299,4 +299,27 @@ void main() {
     expect(ComplexPlot('z+').problem(-2, 2, -2, 2), isNotNull);
   });
 
+  test('SI prefixes', () {
+    expect(Calculator.evaluate('4.7k'), closeTo(4700, 1e-9));
+    expect(Calculator.evaluate('2m+3µ'), closeTo(0.002003, 1e-12));
+    expect(Calculator.evaluate('1M÷1k'), closeTo(1000, 1e-9));
+    expect(Calculator.evaluate('2π'), closeTo(6.283185307, 1e-9));
+    expect(Calculator.evaluateComplex('3k').re, closeTo(3000, 1e-9));
+    expect(Calculator.evaluateExact('1÷4k').toString(), '1/4000');
+    expect(Calculator.formatSI(4700), '4.7k');
+    expect(Calculator.formatSI(0.0033), '3.3m');
+    expect(Calculator.formatSI(2.2e-6), '2.2µ');
+    expect(Calculator.formatSI(999999.9), '1M');
+    expect(Calculator.formatSI(5), '5');
+  });
+
+  test('parallel operator', () {
+    expect(Calculator.evaluate('10∥10'), 5);
+    expect(Calculator.evaluate('4.7k∥10k'), closeTo(3197.278911, 1e-5));
+    expect(Calculator.evaluate('0∥5'), 0);
+    expect(() => Calculator.evaluate('5∥-5'), throwsFormatException);
+    expect(Calculator.evaluateExact('(1÷2)∥(1÷2)').toString(), '1/4');
+    expect(Calculator.evaluateComplex('1∥i').abs, closeTo(0.70710678, 1e-6));
+  });
+
 }

@@ -11,6 +11,7 @@ class _HistoryEntry {
 }
 
 enum _CMode { real, rect, polar }
+enum _NumFmt { norm, eng, si }
 
 class CalculatorApp extends StatelessWidget {
   const CalculatorApp({super.key});
@@ -51,7 +52,7 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
   String? _fraction;
   double? _ans;
   bool _degrees = false;
-  bool _engineering = false;
+  _NumFmt _numFmt = _NumFmt.norm;
   bool _sciOpen = false;
 
   final Map<String, double> _stored = {};
@@ -67,6 +68,8 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
     ['ln(', '√(', 'π', 'log('],
     ['x', '!', 'e', 'EQ'],
     ['Ans', '±', 'VAR', 'HIST'],
+    ['∥', 'm', 'k', 'M'],
+    ['p', 'n', 'µ', 'G'],
   ];
 
   static const _keys = [
@@ -90,11 +93,16 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
   List<List<String>> get _sciRows =>
       _cmode == _CMode.real ? _sciKeys : [..._sciKeys, ..._cplxKeys];
 
-  String _fmt(double v) =>
-      _engineering ? Calculator.formatEngineering(v) : Calculator.format(v);
+  String _fmt(double v) => switch (_numFmt) {
+        _NumFmt.norm => Calculator.format(v),
+        _NumFmt.eng => Calculator.formatEngineering(v),
+        _NumFmt.si => Calculator.formatSI(v),
+      };
+  Future<void> _save() async {}
 
-    String _fmtC(Complex z) => Calculator.formatComplex(z,
-      engineering: _engineering,
+  String _fmtC(Complex z) => Calculator.formatComplex(z,
+      engineering: _numFmt == _NumFmt.eng,
+      si: _numFmt == _NumFmt.si,
       polar: _cmode == _CMode.polar,
       degrees: _degrees);
 
@@ -465,18 +473,28 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
           const Spacer(),
           ActionChip(
             label: Text(_degrees ? 'DEG' : 'RAD'),
-            onPressed: () => setState(() {
-              _degrees = !_degrees;
-              if (_result.isNotEmpty) _calculate(record: false);
-            }),
+            onPressed: () {
+              setState(() {
+                _degrees = !_degrees;
+                if (_result.isNotEmpty) _calculate(record: false);
+              });
+              _save();
+            },
           ),
           const SizedBox(width: 8),
           ActionChip(
-            label: Text(_engineering ? 'ENG' : 'NORM'),
-            onPressed: () => setState(() {
-              _engineering = !_engineering;
-              if (_result.isNotEmpty) _calculate(record: false);
+            label: Text(switch (_numFmt) {
+              _NumFmt.norm => 'NORM',
+              _NumFmt.eng => 'ENG',
+              _NumFmt.si => 'SI',
             }),
+            onPressed: () {
+              setState(() {
+                _numFmt = _NumFmt.values[(_numFmt.index + 1) % 3];
+                if (_result.isNotEmpty) _calculate(record: false);
+              });
+              _save();
+            },
           ),
           const SizedBox(width: 8),
           ActionChip(
@@ -485,10 +503,13 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
               _CMode.rect => 'a+bi',
               _CMode.polar => 'r∠θ',
             }),
-            onPressed: () => setState(() {
-              _cmode = _CMode.values[(_cmode.index + 1) % 3];
-              if (_result.isNotEmpty) _calculate(record: false);
-            }),
+            onPressed: () {
+              setState(() {
+                _cmode = _CMode.values[(_cmode.index + 1) % 3];
+                if (_result.isNotEmpty) _calculate(record: false);
+              });
+              _save();
+            },
           ),
         ],
       ),
@@ -497,7 +518,10 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
 
   Widget _sciToggle(ColorScheme scheme) {
     return InkWell(
-      onTap: () => setState(() => _sciOpen = !_sciOpen),
+      onTap: () {
+        setState(() => _sciOpen = !_sciOpen);
+        _save();
+      },
       child: SizedBox(
         height: 32,
         width: double.infinity,
@@ -518,14 +542,19 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
   }
 
   Widget _sciPanel() {
-    return Column(
-      children: [
-        for (final row in _sciRows)
-          Row(children: [
-            for (final key in row)
-              Expanded(child: _buildKey(key, height: 38, scientific: true)),
-          ]),
-      ],
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxHeight: 200),
+      child: SingleChildScrollView(
+        child: Column(
+          children: [
+            for (final row in _sciRows)
+              Row(children: [
+                for (final key in row)
+                  Expanded(child: _buildKey(key, height: 38, scientific: true)),
+              ]),
+          ],
+        ),
+      ),
     );
   }
 
