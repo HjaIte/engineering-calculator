@@ -5,6 +5,7 @@ import 'package:engineering_calculator/matrix.dart';
 import 'package:engineering_calculator/stats.dart';
 import 'package:engineering_calculator/bitcalc.dart';
 import 'package:engineering_calculator/units.dart';
+import 'package:engineering_calculator/components.dart';
 
 void main() {
   test('basic arithmetic', () {
@@ -492,6 +493,59 @@ void main() {
     expect(conv('Frequency', 1000, 'Hz', 'rad/s'), closeTo(6283.185307, 1e-5));
     expect(conv('Angle', 180, '°', 'rad'), closeTo(math.pi, 1e-12));
     expect(conv('Power', -1, 'W', 'dBm').isNaN, isTrue);
+  });
+
+  test('E series', () {
+    var n = nearestE(4800, ESeries.e12);
+    expect(n.below, 4700);
+    expect(n.above, 5600);
+    expect(n.closest(4800), 4700);
+
+    n = nearestE(1000, ESeries.e24);
+    expect(n.below, 1000);
+    expect(n.above, 1000);
+
+    n = nearestE(4800, ESeries.e96);
+    expect(n.below, 4750);
+    expect(n.above, 4870);
+
+    n = nearestE(0.047, ESeries.e12);
+    expect(n.below, 0.047);
+
+    expect(eMantissas(ESeries.e48).length, 48);
+    expect(eMantissas(ESeries.e96).length, 96);
+    expect(eMantissas(ESeries.e96), containsAll([1.02, 4.75, 9.76]));
+    expect(() => nearestE(-1, ESeries.e12), throwsFormatException);
+  });
+
+  test('resistor colour code', () {
+    final b = bandsFor(4700, digitCount: 2);
+    expect(b.digits, [4, 7]);
+    expect(b.mult, 2);
+    expect(bandsFor(4.7, digitCount: 2).mult, 10);
+    expect(bandsFor(0.47, digitCount: 2).mult, 11);
+    final f = bandsFor(1.5e6, digitCount: 3);
+    expect(f.digits, [1, 5, 0]);
+    expect(f.mult, 4);
+    expect(ohmsFromBands([4, 7], 2), closeTo(4700, 1e-9));
+    expect(ohmsFromBands([4, 7], 10), closeTo(4.7, 1e-9));
+    expect(() => bandsFor(1e12, digitCount: 2), throwsFormatException);
+  });
+
+  test('circuit tools', () {
+    CircuitTool t(String n) => circuitTools.firstWhere((x) => x.name == n);
+    expect(t('Voltage divider').compute([5, 10000, 10000]).first.value,
+        closeTo(2.5, 1e-12));
+    final led = t('LED resistor').compute([5, 2, 0.02]);
+    expect(led[0].value, closeTo(150, 1e-9));
+    expect(led[2].value, 150);
+    final rc = t('RC filter').compute([1000, 100e-9]);
+    expect(rc[0].value, closeTo(1e-4, 1e-15));
+    expect(rc[1].value, closeTo(1591.549, 1e-3));
+    final lc = t('LC resonance').compute([10e-6, 100e-9]);
+    expect(lc[0].value, closeTo(159154.9, 0.1));
+    final par = t('Series / parallel').compute([1000, 1000]);
+    expect(par[1].value, closeTo(500, 1e-9));
   });
 
 }
