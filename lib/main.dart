@@ -1,8 +1,6 @@
 import 'dart:convert';
-
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-
 import 'calculator.dart';
 import 'components_screen.dart';
 import 'converter_screen.dart';
@@ -11,8 +9,14 @@ import 'matrix_screen.dart'; // Part E
 import 'programmer_screen.dart';
 import 'response_screen.dart';
 import 'stats_screen.dart';
+import 'package:flutter/services.dart';
+import 'app_theme.dart';
 
-void main() => runApp(const CalculatorApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await appSettings.load(); // so the first frame already has the right theme
+  runApp(const CalculatorApp());
+}
 
 class _HistoryEntry {
   const _HistoryEntry(this.expression, this.result);
@@ -29,23 +33,27 @@ class CalculatorApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'EngCalc',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        scaffoldBackgroundColor: const Color(0xFF0B0B0D),
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFFFF8F00),
-          brightness: Brightness.dark,
-        ).copyWith(
-          primary: const Color(0xFFFF9800),
-          onPrimary: Colors.black,
-          surface: const Color(0xFF0B0B0D),
-          surfaceContainerHighest: const Color(0xFF25252A),
-        ),
+    return ListenableBuilder(
+      listenable: appSettings,
+      builder: (context, _) => MaterialApp(
+        title: 'EngCalc',
+        debugShowCheckedModeBanner: false,
+        themeMode: appSettings.mode,
+        theme: buildTheme(Brightness.light, appSettings.accentColor),
+        darkTheme: buildTheme(Brightness.dark, appSettings.accentColor),
+        builder: (context, child) {
+          final scheme = Theme.of(context).colorScheme;
+          Pal.dark = scheme.brightness == Brightness.dark;
+          Pal.accent = scheme.primary;
+          return AnnotatedRegion<SystemUiOverlayStyle>(
+            value: Pal.dark
+                ? SystemUiOverlayStyle.light
+                : SystemUiOverlayStyle.dark,
+            child: child!,
+          );
+        },
+        home: const CalculatorScreen(),
       ),
-      home: const CalculatorScreen(),
     );
   }
 }
@@ -397,6 +405,8 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
         _push(const ConverterScreen());
       case 'parts':
         _push(const ComponentsScreen());
+      case 'theme':
+        showAppearanceSheet(context);
     }
   }
 
@@ -756,6 +766,7 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
               PopupMenuItem(value: 'units', child: Text('Unit converter')),
               PopupMenuItem(
                   value: 'parts', child: Text('Resistors & circuits')),
+              PopupMenuItem(value: 'theme', child: Text('Appearance')),
             ],
           ),
           Expanded(
