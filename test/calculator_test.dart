@@ -399,4 +399,21 @@ void main() {
     expect(e3[1].re, closeTo((5 + math.sqrt(33)) / 2, 1e-8));
   });
 
+    test('calculus functions', () {
+    expect(Calculator.evaluate('sum(x,1,100)'), 5050);
+    expect(Calculator.evaluate('prod(x,1,5)'), 120);
+    expect(Calculator.evaluate('sum(x^2,1,3)+1'), 15);
+    expect(Calculator.evaluate('2sum(x,1,3)'), 12);
+    expect(Calculator.evaluate('sum(x,5,1)'), 0);
+    expect(Calculator.evaluate('integ(x^2,0,3)'), closeTo(9, 1e-9));
+    expect(Calculator.evaluate('integ(sin(x),0,π)'), closeTo(2, 1e-9));
+    expect(Calculator.evaluate('integ(A×x,0,2)', vars: {'A': 3}),
+        closeTo(6, 1e-9));
+    expect(Calculator.evaluate('diff(x^2,3)'), closeTo(6, 1e-7));
+    expect(Calculator.evaluate('diff(sin(x),0)'), closeTo(1, 1e-9));
+    expect(() => Calculator.evaluate('sum(x,1,2.5)'), throwsFormatException);
+    expect(() => Calculator.evaluate('integ(1÷x,0,1)'), throwsFormatException);
+    expect(() => Calculator.evaluate('diff(x)'), throwsFormatException);
+  });
+
 }

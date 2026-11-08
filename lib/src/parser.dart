@@ -118,7 +118,7 @@ class _Parser {
 
   static const _functions = {
     'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'sqrt', 'ln', 'log',
-    'abs', 'exp',
+    'abs', 'exp', 'diff', 'integ', 'sum', 'prod',
   };
 
   /// Reads a run of letters, then keeps only the longest known name at its
@@ -148,6 +148,10 @@ class _Parser {
     if (name == 'i' && !vars.containsKey('i')) {
       throw const FormatException('i needs ℂ mode');
     }
+    if (_calcNames.contains(name) && !vars.containsKey(name)) {
+      if (!_eat('(')) throw FormatException('$name needs (');
+      return _calculus(name);
+    }
     if (name == 'pi') return math.pi;
     if (vars.containsKey(name)) return vars[name]!;
     if (name == 'e') return math.e;
@@ -159,6 +163,85 @@ class _Parser {
       throw const FormatException('Missing )');
     }
     return _apply(name, x);
+  }
+
+  static const _calcNames = {'diff', 'integ', 'sum', 'prod'};
+
+  /// diff(f, x0), integ(f, a, b), sum(f, a, b), prod(f, a, b).
+  /// The body f is written in terms of x and is not evaluated up front.
+  double _calculus(String name) {
+    final bodyStart = pos;
+    var depth = 0;
+    var i = pos;
+    for (; i < s.length; i++) {
+      final c = s[i];
+      if (c == '(') {
+        depth++;
+      } else if (c == ')') {
+        if (depth == 0) break;
+        depth--;
+      } else if (c == ',' && depth == 0) {
+        break;
+      }
+    }
+    if (i >= s.length || s[i] != ',') {
+      throw FormatException('$name needs a comma: $name(f, ...)');
+    }
+    final body = s.substring(bodyStart, i);
+    if (body.trim().isEmpty) throw FormatException('$name: empty function');
+    pos = i + 1;
+    final args = <double>[_expression()];
+    while (_eat(',')) {
+      args.add(_expression());
+    }
+    if (!_eat(')')) throw const FormatException('Missing )');
+
+    double f(double t) => _Parser(body, degrees, {...vars, 'x': t}).parse();
+
+    switch (name) {
+      case 'diff':
+        {
+          if (args.length != 1) {
+            throw const FormatException('diff(f, x0) needs one point');
+          }
+          final x0 = args[0];
+          final h = 1e-3 * (1 + x0.abs());
+          return (f(x0 - 2 * h) - 8 * f(x0 - h) + 8 * f(x0 + h) - f(x0 + 2 * h)) /
+              (12 * h);
+        }
+      case 'integ':
+        {
+          if (args.length != 2) {
+            throw const FormatException('integ(f, a, b) needs two limits');
+          }
+          final a = args[0], b = args[1];
+          if (a == b) return 0;
+          const n = 2000;
+          final h = (b - a) / n;
+          var total = 0.0;
+          for (var k = 0; k <= n; k++) {
+            final w = (k == 0 || k == n) ? 1 : (k.isOdd ? 4 : 2);
+            total += w * f(a + k * h);
+          }
+          return total * h / 3;
+        }
+      default:
+        {
+          if (args.length != 2) {
+            throw FormatException('$name(f, a, b) needs two limits');
+          }
+          final a = args[0], b = args[1];
+          if (a != a.roundToDouble() || b != b.roundToDouble()) {
+            throw const FormatException('Limits must be whole numbers');
+          }
+          if (b - a > 100000) throw const FormatException('Too many terms');
+          var acc = name == 'sum' ? 0.0 : 1.0;
+          for (var k = a; k <= b; k++) {
+            acc = name == 'sum' ? acc + f(k) : acc * f(k);
+          }
+          return acc;
+        }
+    }
   }
 
   double _apply(String name, double x) {
