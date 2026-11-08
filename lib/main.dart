@@ -3,6 +3,7 @@ import 'calculator.dart';
 import 'graph_screen.dart';
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'response_screen.dart';
 
 void main() => runApp(const CalculatorApp());
 
@@ -215,6 +216,14 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
           vars: _allVars,
           startInPlane: _cmode != _CMode.real,
         ),
+      ),
+    );
+  }
+
+  void _openResponse() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ResponseScreen(vars: _allVars),
       ),
     );
   }
@@ -528,6 +537,16 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
             icon: const Icon(Icons.show_chart),
             color: scheme.primary,
             onPressed: _openGraph,
+          ),
+          PopupMenuButton<String>(
+            tooltip: 'Tools',
+            icon: Icon(Icons.apps, color: scheme.primary),
+            onSelected: (v) {
+              if (v == 'response') _openResponse();
+            },
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'response', child: Text('Frequency response')),
+            ],
           ),
           const Spacer(),
           ActionChip(

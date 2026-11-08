@@ -330,4 +330,25 @@ void main() {
     expect(FunctionPlot('sqrt(x)').derivative(-5).isNaN, isTrue);
   });
 
+    test('frequency response', () {
+    final lp = FrequencyResponse('1÷(1+s)', discrete: false);
+    final pts = lp.sample(0.01, 100);
+    expect(pts.first.db, closeTo(0, 0.01));
+    final c = FrequencyResponse.crossings(pts, -3.0103);
+    expect(c.single.w, closeTo(1, 0.01));
+    expect(c.single.phase, closeTo(-45, 0.5));
+
+    final so = FrequencyResponse('1÷(s^2+s+1)', discrete: false)
+        .sample(0.01, 100);
+    expect(so.last.phase, closeTo(-180, 1));
+
+    final ma = FrequencyResponse('(1+z^-1)÷2', discrete: true);
+    final dp = ma.sample(0, math.pi, log: false);
+    final k = FrequencyResponse.crossings(dp, -3.0103, log: false);
+    expect(k.single.w, closeTo(math.pi / 2, 0.01));
+
+    expect(FrequencyResponse('s+', discrete: false).problem(0.01, 100),
+        isNotNull);
+  });
+
 }
