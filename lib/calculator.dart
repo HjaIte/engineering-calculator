@@ -358,12 +358,20 @@ class _Parser {
           throw const FormatException('Cannot divide by zero');
         }
         v /= divisor;
+      } else if (_eat('∥')) {
+        v = _parallel(v, _unary());
       } else if (_startsOperand()) {
         v *= _unary(); // implicit: 2x, 2π, 2(3+4), 2sin(x)
       } else {
         return v;
       }
     }
+  }
+
+  double _parallel(double a, double b) {
+    if (a == 0 || b == 0) return 0;
+    if (a + b == 0) throw const FormatException('Cannot divide by zero');
+    return a * b / (a + b);
   }
 
   bool _startsOperand() {
@@ -420,8 +428,7 @@ class _Parser {
     return _number();
   }
 
-  /// A constant, a variable, or a function call like sin(...).
-    static const _functions = {
+  static const _functions = {
     'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'sqrt', 'ln', 'log',
     'abs', 'exp',
   };
@@ -492,13 +499,13 @@ class _Parser {
       case 'ln':
         if (x <= 0) throw const FormatException('Math error');
         return math.log(x);
+      case 'log':
+        if (x <= 0) throw const FormatException('Math error');
+        return math.log(x) / math.ln10;
       case 'abs':
         return x.abs();
       case 'exp':
         return math.exp(x);
-      case 'log':
-        if (x <= 0) throw const FormatException('Math error');
-        return math.log(x) / math.ln10;
       default:
         throw FormatException('Unknown function "$name"');
     }
@@ -549,11 +556,6 @@ class _Parser {
     while (pos < s.length && s[pos] == ' ') {
       pos++;
     }
-  }
-  double _parallel(double a, double b) {
-    if (a == 0 || b == 0) return 0;
-    if (a + b == 0) throw const FormatException('Cannot divide by zero');
-    return a * b / (a + b);
   }
 }
 
@@ -648,14 +650,13 @@ class _RationalParser {
         v = _check(v * _unary());
       } else if (_eat('/')) {
         v = _check(v / _unary());
-      } else if (_startsParen()) {
-        v = _check(v * _unary()); // implicit: 2(1÷2)
       } else if (_eat('∥')) {
         final b = _unary();
         v = (v.numerator == BigInt.zero || b.numerator == BigInt.zero)
             ? Rational(BigInt.zero)
             : _check(v * b / (v + b));
       } else if (_startsParen()) {
+        v = _check(v * _unary()); // implicit: 2(1÷2)
       } else {
         return v;
       }
@@ -1103,9 +1104,6 @@ class _ComplexParser {
       if (_eat('+')) {
         v = v + _term();
       } else if (_eat('-')) {
-      } else if (_eat('∥')) {
-        v = _parallel(v, _unary());
-      } else if (_startsOperand()) {
         v = v - _term();
       } else {
         return v;
@@ -1136,11 +1134,10 @@ class _ComplexParser {
         if (a.im != 0) throw const FormatException('Angle must be real');
         final rad = degrees ? a.re * math.pi / 180 : a.re;
         v = v * Complex(math.cos(rad), math.sin(rad));
-      } else if (_startsOperand()) {
-        v = v * _unary(); // implicit: 2i, 2(1+i), 3sin(z)
       } else if (_eat('∥')) {
         v = _parallel(v, _unary());
       } else if (_startsOperand()) {
+        v = v * _unary(); // implicit: 2i, 2(1+i), 3sin(z)
       } else {
         return v;
       }
