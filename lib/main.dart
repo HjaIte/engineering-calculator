@@ -4,6 +4,7 @@ import 'graph_screen.dart';
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'response_screen.dart';
+import 'matrix_screen.dart';
 
 void main() => runApp(const CalculatorApp());
 
@@ -224,6 +225,14 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => ResponseScreen(vars: _allVars),
+      ),
+    );
+  }
+
+  void _openMatrix() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => MatrixScreen(vars: _allVars),
       ),
     );
   }
@@ -543,9 +552,11 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
             icon: Icon(Icons.apps, color: scheme.primary),
             onSelected: (v) {
               if (v == 'response') _openResponse();
+              if (v == 'matrix') _openMatrix();
             },
             itemBuilder: (_) => const [
               PopupMenuItem(value: 'response', child: Text('Frequency response')),
+              PopupMenuItem(value: 'matrix', child: Text('Matrices')),
             ],
           ),
           const Spacer(),

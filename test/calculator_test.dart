@@ -1,6 +1,7 @@
 import 'package:engineering_calculator/calculator.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'dart:math' as math;
+import 'package:engineering_calculator/matrix.dart';
 
 void main() {
   test('basic arithmetic', () {
@@ -349,6 +350,53 @@ void main() {
 
     expect(FrequencyResponse('s+', discrete: false).problem(0.01, 100),
         isNotNull);
+  });
+
+  test('matrices', () {
+    final a = CMatrix.fromReal([[1, 2], [3, 4]]);
+    expect(a.det().re, closeTo(-2, 1e-9));
+    expect((a * a).at(0, 0).re, closeTo(7, 1e-9));
+    expect(a.transpose().at(0, 1).re, 3);
+    expect(() => a * CMatrix(3, 1), throwsFormatException);
+
+    final inv = CMatrix.fromReal([[4, 7], [2, 6]]).inverse();
+    expect(inv.at(0, 0).re, closeTo(0.6, 1e-9));
+    expect(inv.at(0, 1).re, closeTo(-0.7, 1e-9));
+    expect(inv.at(1, 0).re, closeTo(-0.2, 1e-9));
+    expect(inv.at(1, 1).re, closeTo(0.4, 1e-9));
+
+    final sing = CMatrix.fromReal([[1, 2], [2, 4]]);
+    expect(() => sing.inverse(), throwsFormatException);
+    expect(sing.rref().pivots.length, 1);
+
+    final ci = CMatrix(2, 2, [Complex.i, Complex.zero, Complex.zero, Complex.i]);
+    expect(ci.det().re, closeTo(-1, 1e-9));
+  });
+
+  test('linear systems', () {
+    final s = CMatrix.solve(CMatrix.fromReal([[2, 1], [1, 3]]),
+        CMatrix.fromReal([[3], [5]]));
+    expect(s.kind, SolveKind.unique);
+    expect(s.x!.at(0, 0).re, closeTo(0.8, 1e-9));
+    expect(s.x!.at(1, 0).re, closeTo(1.4, 1e-9));
+
+    final ones = CMatrix.fromReal([[1, 1], [1, 1]]);
+    expect(CMatrix.solve(ones, CMatrix.fromReal([[1], [2]])).kind,
+        SolveKind.none);
+    expect(CMatrix.solve(ones, CMatrix.fromReal([[2], [2]])).kind,
+        SolveKind.many);
+  });
+
+  test('eigenvalues', () {
+    final e1 = CMatrix.fromReal([[2, 0], [0, 3]]).eigenvalues();
+    expect(e1.map((z) => z.re).toList(), [closeTo(2, 1e-8), closeTo(3, 1e-8)]);
+
+    final e2 = CMatrix.fromReal([[0, -1], [1, 0]]).eigenvalues();
+    expect(e2.map((z) => z.im).toList(), [closeTo(-1, 1e-8), closeTo(1, 1e-8)]);
+
+    final e3 = CMatrix.fromReal([[1, 2], [3, 4]]).eigenvalues();
+    expect(e3[0].re, closeTo((5 - math.sqrt(33)) / 2, 1e-8));
+    expect(e3[1].re, closeTo((5 + math.sqrt(33)) / 2, 1e-8));
   });
 
 }
