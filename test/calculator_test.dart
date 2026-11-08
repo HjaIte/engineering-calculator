@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:engineering_calculator/matrix.dart';
 import 'package:engineering_calculator/stats.dart';
 import 'package:engineering_calculator/bitcalc.dart';
+import 'package:engineering_calculator/units.dart';
 
 void main() {
   test('basic arithmetic', () {
@@ -469,6 +470,28 @@ void main() {
     expect(const BitCalc(bits: 16).hex(BigInt.from(255)), '00FF');
     expect(const BitCalc(bits: 8).bin(BigInt.from(5)), '0000 0101');
     expect(const BitCalc(bits: 8).asSigned(BigInt.from(200)), BigInt.from(-56));
+  });
+
+  test('unit conversion', () {
+    double conv(String cat, double x, String from, String to) {
+      final c = unitCategories.firstWhere((c) => c.name == cat);
+      final f = c.units.indexWhere((u) => u.symbol == from);
+      final t = c.units.indexWhere((u) => u.symbol == to);
+      return c.convert(x, f, t);
+    }
+
+    expect(conv('Length', 1, 'mi', 'm'), closeTo(1609.344, 1e-9));
+    expect(conv('Temperature', 100, '°C', '°F'), closeTo(212, 1e-9));
+    expect(conv('Temperature', 0, 'K', '°C'), closeTo(-273.15, 1e-9));
+    expect(conv('Power', 0, 'dBm', 'mW'), closeTo(1, 1e-9));
+    expect(conv('Power', 30, 'dBm', 'W'), closeTo(1, 1e-9));
+    expect(conv('Ratio', 20, 'dB', 'V/V'), closeTo(10, 1e-9));
+    expect(conv('Voltage', 1, 'V', 'dBV'), closeTo(0, 1e-12));
+    expect(conv('Voltage', 1, 'V', 'dBµV'), closeTo(120, 1e-9));
+    expect(conv('Wire diameter', 10, 'AWG', 'mm'), closeTo(2.588, 0.001));
+    expect(conv('Frequency', 1000, 'Hz', 'rad/s'), closeTo(6283.185307, 1e-5));
+    expect(conv('Angle', 180, '°', 'rad'), closeTo(math.pi, 1e-12));
+    expect(conv('Power', -1, 'W', 'dBm').isNaN, isTrue);
   });
 
 }
