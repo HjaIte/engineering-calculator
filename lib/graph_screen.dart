@@ -5,7 +5,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/material.dart';
-
+import 'app_theme.dart';
 import 'calculator.dart';
 
 const _curveColors = [
@@ -534,7 +534,7 @@ class _GraphScreenState extends State<GraphScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialog) => AlertDialog(
-          backgroundColor: const Color(0xFF1A1A1F),
+          backgroundColor: Pal.cell,
           title: const Text('Definite integral'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
@@ -819,7 +819,7 @@ class _GraphScreenState extends State<GraphScreen> {
               decoration: InputDecoration(
                 isDense: true,
                 filled: true,
-                fillColor: const Color(0xFF1A1A1F),
+                fillColor: Pal.input,
                 contentPadding:
                     const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 prefixText: prefix,
@@ -827,7 +827,11 @@ class _GraphScreenState extends State<GraphScreen> {
                 hintText: hint,
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(14),
-                  borderSide: BorderSide.none,
+                  borderSide: BorderSide(color: Pal.outline),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: BorderSide(color: color, width: 2),
                 ),
               ),
               onChanged: (_) => setState(_replot),
@@ -969,7 +973,7 @@ class _GraphScreenState extends State<GraphScreen> {
     final z = _zTrace;
     if (z != null) {
       final w = _zPlot.at(z);
-      lines.add(_infoLine(Colors.white, 'z = ${_c(z)}'));
+      lines.add(_infoLine(Pal.text, 'z = ${_c(z)}'));
       if (w == null) {
         lines.add(_infoLine(scheme.primary, 'f(z) is undefined here'));
       } else {
@@ -994,7 +998,7 @@ class _GraphScreenState extends State<GraphScreen> {
         ActionChip(
           avatar: const Icon(Icons.circle_outlined, size: 12),
           label: Text('zero  ${_c(p)}', style: const TextStyle(fontSize: 13)),
-          backgroundColor: const Color(0xFF1A1A1F),
+          backgroundColor: Pal.cell,
           side: BorderSide.none,
           visualDensity: VisualDensity.compact,
           materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -1004,7 +1008,7 @@ class _GraphScreenState extends State<GraphScreen> {
         ActionChip(
           avatar: const Icon(Icons.close, size: 12),
           label: Text('pole  ${_c(p)}', style: const TextStyle(fontSize: 13)),
-          backgroundColor: const Color(0xFF1A1A1F),
+          backgroundColor: Pal.cell,
           side: BorderSide.none,
           visualDensity: VisualDensity.compact,
           materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -1094,9 +1098,9 @@ class _GraphScreenState extends State<GraphScreen> {
         'f${p.curve + 1} ∩ f${(p.other ?? 0) + 1}  (${_num(p.x)}, ${_num(p.y)})',
     };
     return ActionChip(
-      avatar: Icon(Icons.circle, size: 10, color: _kindColor(p.kind)),
+      avatar: Icon(Icons.circle, size: 10, color: Pal.dark || p.kind != PointKind.root ? _kindColor(p.kind) : Colors.black),
       label: Text(text, style: const TextStyle(fontSize: 13)),
-      backgroundColor: const Color(0xFF1A1A1F),
+      backgroundColor: Pal.cell,
       side: BorderSide.none,
       visualDensity: VisualDensity.compact,
       materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -1138,18 +1142,18 @@ class _GraphScreenState extends State<GraphScreen> {
       bg = scheme.primary;
       fg = scheme.onPrimary;
     } else if (k == '⌫' || k == 'C') {
-      bg = const Color(0xFF25252A);
+      bg = Pal.keyAlt;
       fg = scheme.primary;
     } else if (isDigit) {
       bg = scheme.surfaceContainerHighest;
       fg = scheme.onSurface;
     } else if (isArc) {
-      bg = const Color(0xFF2B1A08);
-      fg = const Color(0xFFFFB74D);
-      side = const BorderSide(color: Color(0xFF8A5200), width: 1);
+      bg = Pal.arcBg;
+      fg = Pal.sciFg;
+      side = BorderSide(color: Pal.arcBorder, width: 1);
     } else {
-      bg = const Color(0xFF1A1A1F);
-      fg = const Color(0xFFFFB74D);
+      bg = Pal.cell;
+      fg = Pal.sciFg;
     }
 
     return Padding(

@@ -56,26 +56,30 @@ class Pal {
   static bool dark = true;
   static Color accent = const Color(0xFFFF9800);
 
+  static Color get text =>
+      dark ? Colors.white : const Color(0xFF111114);
   static Color get panel =>
-      dark ? const Color(0xFF1A1A1F) : const Color(0xFFE8E8EE);
+      dark ? const Color(0xFF1A1A1F) : const Color(0xFFD6D6E0);
   static Color get card =>
-      dark ? const Color(0xFF16161A) : const Color(0xFFEFEFF4);
+      dark ? const Color(0xFF16161A) : const Color(0xFFFFFFFF);
   static Color get cell =>
-      dark ? const Color(0xFF1F1F25) : const Color(0xFFE2E2E9);
+      dark ? const Color(0xFF1F1F25) : const Color(0xFFCFCFDA);
   static Color get keyAlt =>
-      dark ? const Color(0xFF25252A) : const Color(0xFFDADAE2);
+      dark ? const Color(0xFF25252A) : const Color(0xFFBDBDCB);
+  static Color get input =>
+      dark ? const Color(0xFF1A1A1F) : const Color(0xFFFFFFFF);
+  static Color get outline =>
+      dark ? const Color(0xFF3A3A44) : const Color(0xFF7A7A8A);
 
-  /// Label colour on scientific keys.
   static Color get sciFg => HSLColor.fromColor(accent)
-      .withLightness(dark ? 0.72 : 0.32)
+      .withLightness(dark ? 0.72 : 0.30)
       .toColor();
 
-  /// Background and border of the inverse-trig keys.
   static Color get arcBg => Color.alphaBlend(
-        accent.withValues(alpha: dark ? 0.14 : 0.20),
+        accent.withValues(alpha: dark ? 0.14 : 0.22),
         dark ? const Color(0xFF0B0B0D) : Colors.white,
       );
-  static Color get arcBorder => accent.withValues(alpha: 0.55);
+  static Color get arcBorder => accent.withValues(alpha: dark ? 0.55 : 0.85);
 }
 
 Color _forLight(Color c) {
@@ -90,13 +94,14 @@ ThemeData buildTheme(Brightness b, Color accent) {
       ThemeData.estimateBrightnessForColor(primary) == Brightness.dark
           ? Colors.white
           : Colors.black;
-  final bg = dark ? const Color(0xFF0B0B0D) : const Color(0xFFF6F6FA);
+final bg = dark ? const Color(0xFF0B0B0D) : const Color(0xFFE4E4EB);
   final scheme = ColorScheme.fromSeed(seedColor: accent, brightness: b).copyWith(
     primary: primary,
     onPrimary: onPrimary,
     surface: bg,
+    onSurface: dark ? Colors.white : const Color(0xFF111114),
     surfaceContainerHighest:
-        dark ? const Color(0xFF25252A) : const Color(0xFFDADAE2),
+        dark ? const Color(0xFF25252A) : const Color(0xFFFFFFFF),
   );
   return ThemeData(
     useMaterial3: true,

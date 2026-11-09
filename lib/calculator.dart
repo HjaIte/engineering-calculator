@@ -48,13 +48,16 @@ class Calculator {
       .replaceAll('π', 'pi');
 
   /// Normal format: 5.0 -> "5", 0.30000000000000004 -> "0.3".
-  static String format(double v) {
+static String format(double v) {
     if (v == v.roundToDouble() && v.abs() < 1e15) {
       return v.toInt().toString();
     }
-    var s = v.toStringAsPrecision(12);
-    if (s.contains('e')) return s;
-    return _stripZeros(s);
+    final s = v.toStringAsPrecision(12);
+    final e = s.indexOf('e');
+    if (e < 0) return _stripZeros(s);
+    final mant = _stripZeros(s.substring(0, e));
+    final exp = int.parse(s.substring(e + 1));
+    return '$mant×10^$exp';
   }
 
   /// Engineering format: exponent is always a multiple of 3,
