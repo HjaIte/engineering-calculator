@@ -65,11 +65,11 @@ static String format(double v) {
   static String formatEngineering(double v, {int sig = 6}) {
     if (v == 0) return '0';
     var exp = (math.log(v.abs()) / math.ln10 / 3).floor() * 3;
-    var m = v / math.pow(10, exp);
+    var m = v / math.pow(10.0, exp);
     // Rounding (or log precision) can push the mantissa to 1000.
     if (double.parse(m.abs().toStringAsPrecision(sig)) >= 1000) {
       exp += 3;
-      m = v / math.pow(10, exp);
+      m = v / math.pow(10.0, exp);
     }
     final s = _stripZeros(m.toStringAsPrecision(sig));
     if (exp == 0) return s;
@@ -85,10 +85,10 @@ static String format(double v) {
   static String formatSI(double v, {int sig = 6}) {
     if (v == 0) return '0';
     var exp = (math.log(v.abs()) / math.ln10 / 3).floor() * 3;
-    var m = v / math.pow(10, exp);
+    var m = v / math.pow(10.0, exp);
     if (double.parse(m.abs().toStringAsPrecision(sig)) >= 1000) {
       exp += 3;
-      m = v / math.pow(10, exp);
+      m = v / math.pow(10.0, exp);
     }
     final p = _siSymbol[exp];
     if (p == null) return formatEngineering(v, sig: sig);

@@ -44,18 +44,24 @@ Nearest nearestE(double v, ESeries s) {
   if (!(v > 0) || !v.isFinite) {
     throw const FormatException('Value must be positive');
   }
-  final m = eMantissas(s);
   final e = (math.log(v) / math.ln10).floor();
+  if (e < -15 || e > 18) {
+    throw const FormatException('Value out of range');
+  }
+  final m = eMantissas(s);
   double? below, above;
   for (var d = e - 1; d <= e + 1; d++) {
-    final p = math.pow(10, d).toDouble();
+    final p = math.pow(10.0, d).toDouble();
     for (final x in m) {
       final c = double.parse((x * p).toStringAsPrecision(6));
       if (c <= v * (1 + 1e-9) && (below == null || c > below)) below = c;
       if (c >= v * (1 - 1e-9) && (above == null || c < above)) above = c;
     }
   }
-  return Nearest(below!, above!);
+  if (below == null || above == null) {
+    throw const FormatException('Value out of range');
+  }
+  return Nearest(below, above);
 }
 
 // ------------------------------------------------------------ colour code
@@ -93,7 +99,10 @@ const toleranceByColor = {
     throw const FormatException('Value must be positive');
   }
   var m = (math.log(ohms) / math.ln10).floor() - (digitCount - 1);
-  var d = (ohms / math.pow(10, m)).round();
+  if (m < -3 || m > 10) {
+    throw const FormatException('Out of range for colour bands');
+  }
+  var d = (ohms / math.pow(10.0, m)).round();
   if (d >= math.pow(10, digitCount)) {
     d = (d / 10).round();
     m += 1;
@@ -103,9 +112,12 @@ const toleranceByColor = {
   }
   final mult = m >= 0 ? m : (m == -1 ? 10 : 11);
   return (
-    digits: [for (final c in d.toString().padLeft(digitCount, '0').split('')) int.parse(c)],
+    digits: [
+      for (final c in d.toString().padLeft(digitCount, '0').split(''))
+        int.parse(c)
+    ],
     mult: mult,
-    rounded: d * math.pow(10, m).toDouble(),
+    rounded: d * math.pow(10.0, m).toDouble(),
   );
 }
 
@@ -115,7 +127,7 @@ double ohmsFromBands(List<int> digits, int mult) {
     d = d * 10 + x;
   }
   final e = mult <= 9 ? mult : (mult == 10 ? -1 : -2);
-  return double.parse((d * math.pow(10, e)).toStringAsPrecision(10));
+  return double.parse((d * math.pow(10.0, e)).toStringAsPrecision(10));
 }
 
 // ---------------------------------------------------------- circuit tools

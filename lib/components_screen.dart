@@ -132,10 +132,12 @@ class _ESeriesTabState extends State<_ESeriesTab>
     Nearest? n;
     String? err;
     try {
-      v = Calculator.evaluate(_ctl.text);
-      n = nearestE(v, _series);
-    } on FormatException catch (e) {
-      err = e.message;
+        v = Calculator.evaluate(_ctl.text);
+        n = nearestE(v, _series);
+      } on FormatException catch (e) {
+        err = e.message;
+      } catch (_) {
+        err = 'Value out of range';
     }
 
     return ListView(
@@ -235,6 +237,8 @@ class _ColourTabState extends State<_ColourTab>
       });
     } on FormatException catch (e) {
       setState(() => _note = e.message);
+    } catch (_) {
+      setState(() => _note = 'Value out of range');
     }
   }
 
@@ -424,6 +428,8 @@ class _CircuitsTabState extends State<_CircuitsTab>
       outs = tool.compute([for (final c in ctls) Calculator.evaluate(c.text)]);
     } on FormatException catch (e) {
       err = e.message;
+    } catch (_) {
+      err = 'Value out of range';
     }
 
     return ListView(
