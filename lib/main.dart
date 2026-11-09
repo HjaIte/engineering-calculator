@@ -409,6 +409,7 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
         showAppearanceSheet(context);
     }
   }
+  
 
   void _showConstants() {
     showModalBottomSheet<void>(
