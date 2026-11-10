@@ -11,6 +11,7 @@ import 'response_screen.dart';
 import 'stats_screen.dart';
 import 'package:flutter/services.dart';
 import 'app_theme.dart';
+import 'efield_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -407,6 +408,9 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
         _push(const ComponentsScreen());
       case 'theme':
         showAppearanceSheet(context);
+      case 'efield':
+        Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => const EFieldScreen()));
     }
   }
   
@@ -758,15 +762,13 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
             icon: Icon(Icons.apps, color: scheme.primary),
             onSelected: _openTool,
             itemBuilder: (_) => const [
-              PopupMenuItem(
-                  value: 'response', child: Text('Frequency response')),
+              PopupMenuItem(value: 'response', child: Text('Frequency response')),
               PopupMenuItem(value: 'matrix', child: Text('Matrices')), // Part E
               PopupMenuItem(value: 'stats', child: Text('Statistics')),
-              PopupMenuItem(
-                  value: 'prog', child: Text('Programmer (hex / bin)')),
+              PopupMenuItem(value: 'prog', child: Text('Programmer (hex / bin)')),
               PopupMenuItem(value: 'units', child: Text('Unit converter')),
-              PopupMenuItem(
-                  value: 'parts', child: Text('Resistors & circuits')),
+              PopupMenuItem(value: 'parts', child: Text('Resistors & circuits')),
+              PopupMenuItem(value: 'efield', child: Text('Electric field')),
               PopupMenuItem(value: 'theme', child: Text('Appearance')),
             ],
           ),
