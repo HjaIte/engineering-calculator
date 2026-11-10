@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 
-import 'calculator.dart';
-import 'matrix.dart';
 import 'app_theme.dart';
+import 'calculator.dart';
+import 'elimination.dart' as g;
+import 'matrix.dart';
 
 class _MatInput {
   _MatInput(List<List<String>> init)
@@ -66,9 +67,10 @@ class _MatInput {
 }
 
 class _Out {
-  const _Out({this.text, this.matrix});
+  const _Out({this.text, this.matrix, this.steps});
   final String? text;
   final CMatrix? matrix;
+  final g.ElimResult? steps;
 }
 
 class MatrixScreen extends StatefulWidget {
@@ -135,6 +137,99 @@ class _MatrixScreenState extends State<MatrixScreen> {
     }
   }
 
+  // ------------------------------------------------------- Gauss elimination
+
+  _Out _gauss(CMatrix a, CMatrix b) {
+    if (b.cols != 1) {
+      throw const FormatException(
+          'Gauss steps needs B to be a single column of constants');
+    }
+    final rows = <List<double>>[];
+    for (var i = 0; i < a.rows; i++) {
+      final row = <double>[];
+      for (var j = 0; j < a.cols; j++) {
+        final z = a.at(i, j);
+        if (z.im.abs() > 1e-12) {
+          throw const FormatException('Steps need real numbers (no i)');
+        }
+        row.add(z.re);
+      }
+      final k = b.at(i, 0);
+      if (k.im.abs() > 1e-12) {
+        throw const FormatException('Steps need real numbers (no i)');
+      }
+      row.add(k.re);
+      rows.add(row);
+    }
+    final n = a.cols;
+    final names = n <= 3
+        ? ['x', 'y', 'z'].sublist(0, n)
+        : [for (var i = 1; i <= n; i++) 'x$i'];
+    return _Out(steps: g.eliminate(rows, names));
+  }
+
+  Future<void> _fromEquations() async {
+    final ctl = TextEditingController(text: '2x + y = 5\nx - y = 1');
+    final text = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Enter equations'),
+        content: TextField(
+          controller: ctl,
+          autofocus: true,
+          autocorrect: false,
+          enableSuggestions: false,
+          keyboardType: TextInputType.multiline,
+          minLines: 3,
+          maxLines: 6,
+          decoration: const InputDecoration(
+            helperText: 'One per line, or separate with commas',
+            helperMaxLines: 2,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, ctl.text),
+            child: const Text('Fill A and B'),
+          ),
+        ],
+      ),
+    );
+    // The controller is left for the garbage collector on purpose: disposing
+    // it while the dialog animates out can throw.
+    if (text == null || !mounted) return;
+    try {
+      final sys = g.parseEquations(text);
+      final n = sys.rows.length;
+      final nv = sys.vars.length;
+      if (n > 6 || nv > 6) {
+        throw const FormatException(
+            'The matrix editor holds at most 6 equations and 6 unknowns');
+      }
+      _resize(_a, n, nv);
+      _resize(_b, n, 1);
+      for (var i = 0; i < n; i++) {
+        for (var j = 0; j < nv; j++) {
+          _a.ctrls[i][j].text = Calculator.format(sys.rows[i][j]);
+        }
+        _b.ctrls[i][0].text = Calculator.format(sys.rows[i][nv]);
+      }
+      setState(() {
+        _error = null;
+        _out = null;
+      });
+    } on FormatException catch (e) {
+      setState(() {
+        _error = e.message;
+        _out = null;
+      });
+    }
+  }
+
   // --------------------------------------------------------------------- UI
 
   @override
@@ -172,7 +267,8 @@ class _MatrixScreenState extends State<MatrixScreen> {
                     const Text(
                       'Cells accept expressions: 1+2i, sqrt(2), 4.7k, or a '
                       'stored variable like A. Solve means A·X = B, so make '
-                      'B a single column for a normal system.',
+                      'B a single column for a normal system. "From '
+                      'equations" fills A and B from text like 2x + y = 5.',
                       style: TextStyle(fontSize: 12, color: Color(0xFF8A8A94)),
                     ),
                     const SizedBox(height: 12),
@@ -287,6 +383,12 @@ class _MatrixScreenState extends State<MatrixScreen> {
       spacing: 8,
       runSpacing: 4,
       children: [
+        ActionChip(
+          avatar: const Icon(Icons.edit_note, size: 18),
+          label: const Text('From equations'),
+          onPressed: _fromEquations,
+        ),
+        _op('Gauss steps', _gauss, needsB: true),
         _op('A+B', (a, b) => _Out(matrix: a + b), needsB: true),
         _op('A−B', (a, b) => _Out(matrix: a - b), needsB: true),
         _op('A×B', (a, b) => _Out(matrix: a * b), needsB: true),
@@ -328,6 +430,7 @@ class _MatrixScreenState extends State<MatrixScreen> {
     }
     final o = _out;
     if (o == null) return const SizedBox.shrink();
+    if (o.steps != null) return _stepsResult(o.steps!, scheme);
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(14),
@@ -355,14 +458,128 @@ class _MatrixScreenState extends State<MatrixScreen> {
     );
   }
 
+  Widget _stepsResult(g.ElimResult r, ColorScheme scheme) {
+    final good = r.kind != g.SolveKind.none;
+    final color = good ? scheme.primary : scheme.error;
+    final title = switch (r.kind) {
+      g.SolveKind.unique => 'Unique solution',
+      g.SolveKind.none => 'No solution',
+      g.SolveKind.infinite => 'Infinitely many solutions',
+    };
+    final grey = scheme.onSurface.withValues(alpha: 0.6);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: Pal.card,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: color, width: 1.5),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Gauss steps: $title',
+                  style: TextStyle(fontSize: 15, color: color)),
+              const SizedBox(height: 6),
+              for (final l in r.lines)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 2),
+                  child: Text(l, style: const TextStyle(fontSize: 22)),
+                ),
+              const SizedBox(height: 4),
+              Text('Rank ${r.rank} of ${r.vars.length} unknowns',
+                  style: TextStyle(fontSize: 13, color: grey)),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        for (final s in r.steps) _stepCard(s, r.vars, scheme, grey),
+      ],
+    );
+  }
+
+  Widget _stepCard(
+      g.ElimStep s, List<String> vars, ColorScheme scheme, Color grey) {
+    final key = s.title == 'Augmented matrix' ||
+        s.title == 'Row echelon form' ||
+        s.title == 'Reduced row echelon form';
+    final nv = vars.length;
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Pal.card,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            s.title,
+            style: TextStyle(
+              fontSize: key ? 17 : 15,
+              color: key ? scheme.primary : null,
+            ),
+          ),
+          const SizedBox(height: 6),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    for (var j = 0; j < nv; j++) _stepCell(vars[j], grey),
+                    const SizedBox(width: 14),
+                    _stepCell('const', grey),
+                  ],
+                ),
+                for (final row in s.matrix)
+                  Row(
+                    children: [
+                      for (var j = 0; j < row.length; j++) ...[
+                        if (j == nv)
+                          Container(
+                            width: 2,
+                            height: 22,
+                            margin: const EdgeInsets.symmetric(horizontal: 6),
+                            color: grey,
+                          ),
+                        _stepCell(g.fmtNum(row[j]), null),
+                      ],
+                    ],
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _stepCell(String s, Color? color) => SizedBox(
+        width: 70,
+        height: 26,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerRight,
+          child: Text(s, style: TextStyle(fontSize: 16, color: color)),
+        ),
+      );
+
   Widget _grid(CMatrix m) {
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 6),
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           border: Border.symmetric(
-            vertical: BorderSide(color: Colors.white54, width: 2),
+            vertical: BorderSide(
+                color: Pal.text.withValues(alpha: 0.55), width: 2),
           ),
         ),
         child: Column(
