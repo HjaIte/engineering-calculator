@@ -1352,7 +1352,7 @@ Color _kindColor(PointKind k) => switch (k) {
 
 /// 1, 2 or 5 times a power of ten, close to [raw].
 double _niceStep(double raw) {
-  final mag = math.pow(10, (math.log(raw) / math.ln10).floor()).toDouble();
+  final mag = math.pow(10.0, (math.log(raw) / math.ln10).floor()).toDouble();
   final f = raw / mag;
   final nice = f <= 1 ? 1 : (f <= 2 ? 2 : (f <= 5 ? 5 : 10));
   return nice * mag;

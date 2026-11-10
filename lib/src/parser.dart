@@ -311,7 +311,7 @@ class _Parser {
     final e = _siAt(s, pos);
     if (e == null) return v;
     pos++;
-    return e >= 0 ? v * math.pow(10, e) : v / math.pow(10, -e);
+    return e >= 0 ? v * math.pow(10.0, e) : v / math.pow(10.0, -e);
   }
 
   bool _eat(String c) {

@@ -315,7 +315,7 @@ class _ComplexParser {
     final e = _siAt(s, pos);
     if (e == null) return Complex(v);
     pos++;
-    return Complex(e >= 0 ? v * math.pow(10, e) : v / math.pow(10, -e));
+    return Complex(e >= 0 ? v * math.pow(10.0, e) : v / math.pow(10.0, -e));
   }
 
   bool _eat(String c) {
