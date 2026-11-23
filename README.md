@@ -37,7 +37,7 @@ An engineering calculator for Android, built with Flutter. It combines a scienti
 Requirements: Flutter (stable), Android SDK, and an emulator or a phone.
 
 ```sh
-git clone git@github.com:<HjaIte>/engineering-calculator.git
+git clone git@github.com:HjaIte/engineering-calculator.git
 cd engineering-calculator
 flutter pub get
 flutter run
