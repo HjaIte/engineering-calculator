@@ -2,11 +2,11 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
-
 import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/material.dart';
 import 'app_theme.dart';
 import 'calculator.dart';
+import 'haptics.dart';
 
 const _curveColors = [
   Color(0xFFFF9800), // orange
@@ -408,6 +408,13 @@ class _GraphScreenState extends State<GraphScreen> {
   }
 
   void _onPad(String k) {
+    if (k == 'C' || k == '⌫') {
+      Haptics.op();
+    } else if (k.length == 1 && '÷×-+^'.contains(k)) {
+      Haptics.op();
+    } else {
+      Haptics.key();
+    }
     setState(() {
       switch (k) {
         case '⌫':

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'haptics.dart';
+
 class AccentOption {
   const AccentOption(this.name, this.color);
   final String name;
@@ -22,6 +24,7 @@ const accentOptions = [
 class AppSettings extends ChangeNotifier {
   ThemeMode mode = ThemeMode.dark;
   int accent = 0;
+  bool haptics = true;
 
   Color get accentColor => accentOptions[accent].color;
 
@@ -31,6 +34,8 @@ class AppSettings extends ChangeNotifier {
         .values[(p.getInt('themeMode') ?? ThemeMode.dark.index).clamp(0, 2).toInt()];
     accent =
         (p.getInt('accent') ?? 0).clamp(0, accentOptions.length - 1).toInt();
+    haptics = p.getBool('haptics') ?? true;
+    Haptics.enabled = haptics;
   }
 
   Future<void> setMode(ThemeMode m) async {
@@ -45,6 +50,15 @@ class AppSettings extends ChangeNotifier {
     notifyListeners();
     final p = await SharedPreferences.getInstance();
     await p.setInt('accent', i);
+  }
+
+  Future<void> setHaptics(bool v) async {
+    haptics = v;
+    Haptics.enabled = v;
+    notifyListeners();
+    if (v) Haptics.confirm(); // a short buzz so you feel it switch on
+    final p = await SharedPreferences.getInstance();
+    await p.setBool('haptics', v);
   }
 }
 
@@ -94,7 +108,7 @@ ThemeData buildTheme(Brightness b, Color accent) {
       ThemeData.estimateBrightnessForColor(primary) == Brightness.dark
           ? Colors.white
           : Colors.black;
-final bg = dark ? const Color(0xFF0B0B0D) : const Color(0xFFE4E4EB);
+  final bg = dark ? const Color(0xFF0B0B0D) : const Color(0xFFE4E4EB);
   final scheme = ColorScheme.fromSeed(seedColor: accent, brightness: b).copyWith(
     primary: primary,
     onPrimary: onPrimary,
@@ -186,6 +200,13 @@ void showAppearanceSheet(BuildContext context) {
                         ),
                       ),
                   ],
+                ),
+                const SizedBox(height: 12),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Haptic feedback'),
+                  value: appSettings.haptics,
+                  onChanged: appSettings.setHaptics,
                 ),
               ],
             ),

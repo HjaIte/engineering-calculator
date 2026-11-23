@@ -12,6 +12,7 @@ import 'stats_screen.dart';
 import 'package:flutter/services.dart';
 import 'app_theme.dart';
 import 'efield_screen.dart';
+import 'haptics.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -77,6 +78,9 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
   _NumFmt _numFmt = _NumFmt.norm;
   _CMode _cmode = _CMode.real;
   bool _sciOpen = false;
+
+  /// Whether the last call to _calculate produced a result (for haptics).
+  bool _lastOk = true;
 
   final Map<String, double> _stored = {};
   final List<_HistoryEntry> _history = [];
@@ -341,10 +345,12 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
                 : null;
         _result = _fmt(v);
       }
+      _lastOk = true;
       if (record) _addHistory();
     } on FormatException catch (e) {
       _result = e.message;
       _fraction = null;
+      _lastOk = false;
     }
     _save();
   }
@@ -380,6 +386,7 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
   }
 
   void _openGraph() {
+    Haptics.key();
     _push(GraphScreen(
       initialExpression: _cmode == _CMode.real &&
               _expression.contains('x') &&
@@ -393,6 +400,7 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
   }
 
   void _openTool(String v) {
+    Haptics.key();
     switch (v) {
       case 'response':
         _push(ResponseScreen(vars: _allVars));
@@ -409,11 +417,9 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
       case 'theme':
         showAppearanceSheet(context);
       case 'efield':
-        Navigator.of(context).push(
-        MaterialPageRoute<void>(builder: (_) => const EFieldScreen()));
+        _push(const EFieldScreen());
     }
   }
-  
 
   void _showConstants() {
     showModalBottomSheet<void>(
@@ -442,6 +448,7 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
                       title: Text('$sym   $name'),
                       subtitle: Text('$expr $unit'),
                       onTap: () {
+                        Haptics.key();
                         Navigator.pop(ctx);
                         setState(
                             () => _insert(expr.contains('×') ? '($expr)' : expr));
@@ -475,10 +482,12 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
                     '$name = ${_stored.containsKey(name) ? _fmt(_stored[name]!) : '—'}',
                   ),
                   onTap: () {
+                    Haptics.key();
                     Navigator.pop(ctx);
                     setState(() => _insert(name));
                   },
                   onLongPress: () {
+                    Haptics.op();
                     setState(() {
                       _stored.remove(name);
                     });
@@ -489,6 +498,7 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
                     onPressed: _ans == null
                         ? null
                         : () {
+                            Haptics.confirm();
                             setState(() {
                               _stored[name] = _ans!;
                             });
@@ -524,6 +534,7 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
                     onPressed: _history.isEmpty
                         ? null
                         : () {
+                            Haptics.op();
                             setState(_history.clear);
                             _save();
                             setSheet(() {});
@@ -547,6 +558,7 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
                           title: Text(h.expression),
                           subtitle: Text(h.result),
                           onTap: () {
+                            Haptics.key();
                             Navigator.pop(ctx);
                             setState(() {
                               _expression = h.expression;
@@ -568,19 +580,32 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
 
   // ------------------------------------------------------------------- keys
 
+  /// Light tick for digits and brackets, a firmer tap for everything else.
+  void _keyHaptic(String key) {
+    if (key.length == 1 && '0123456789.()'.contains(key)) {
+      Haptics.key();
+    } else {
+      Haptics.op();
+    }
+  }
+
   void _onKey(String key) {
     if (key == 'VAR') {
+      Haptics.key();
       _showVariables();
       return;
     }
     if (key == 'HIST') {
+      Haptics.key();
       _showHistory();
       return;
     }
     if (key == 'CONST') {
+      Haptics.key();
       _showConstants();
       return;
     }
+    if (key != '=') _keyHaptic(key);
     setState(() {
       switch (key) {
         case 'C':
@@ -590,7 +615,16 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
         case '⌫':
           _backspace();
         case '=':
-          _calculate();
+          if (_expression.isEmpty) {
+            Haptics.key();
+          } else {
+            _calculate();
+            if (_lastOk) {
+              Haptics.confirm();
+            } else {
+              Haptics.error();
+            }
+          }
         case 'EQ':
           _insert('=');
         case '±':
@@ -784,6 +818,7 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
                     ActionChip(
                       label: Text(_degrees ? 'DEG' : 'RAD'),
                       onPressed: () {
+                        Haptics.key();
                         setState(() {
                           _degrees = !_degrees;
                           if (_result.isNotEmpty) _calculate(record: false);
@@ -799,6 +834,7 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
                         _NumFmt.si => 'SI',
                       }),
                       onPressed: () {
+                        Haptics.key();
                         setState(() {
                           _numFmt =
                               _NumFmt.values[(_numFmt.index + 1) % 3];
@@ -815,6 +851,7 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
                         _CMode.polar => 'r∠θ',
                       }),
                       onPressed: () {
+                        Haptics.key();
                         setState(() {
                           _cmode = _CMode.values[(_cmode.index + 1) % 3];
                           if (_result.isNotEmpty) _calculate(record: false);
@@ -838,7 +875,10 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
       icon: Icon(icon),
       padding: EdgeInsets.zero,
       constraints: const BoxConstraints.tightFor(width: 48, height: 36),
-      onPressed: () => _moveCursor(d),
+      onPressed: () {
+        Haptics.key();
+        _moveCursor(d);
+      },
     );
   }
 
@@ -852,6 +892,7 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
           Expanded(
             child: InkWell(
               onTap: () {
+                Haptics.key();
                 setState(() => _sciOpen = !_sciOpen);
                 _save();
               },
