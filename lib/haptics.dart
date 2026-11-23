@@ -20,8 +20,11 @@ class Haptics {
     if (enabled) HapticFeedback.mediumImpact();
   }
 
-  /// Math errors and rejected input.
-  static void error() {
-    if (enabled) HapticFeedback.heavyImpact();
+  /// Math errors and rejected input: two strong pulses, clearly unlike Enter.
+  static Future<void> error() async {
+    if (!enabled) return;
+    HapticFeedback.vibrate();
+    await Future<void>.delayed(const Duration(milliseconds: 140));
+    if (enabled) HapticFeedback.vibrate();
   }
 }
