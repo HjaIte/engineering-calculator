@@ -112,8 +112,6 @@ One git branch per feature, merged into `main` once `flutter analyze` and `flutt
 
 - Numbers are 64-bit doubles (about 15–16 significant digits, range up to about 1.8×10³⁰⁸). Exact fractions are available for rational arithmetic only.
 - Gauss step output needs real numbers (no complex cells).
-- The package id is still `com.example.engineering_calculator` and must be changed before any Play Store release.
-
 ## AI disclosure
 
 Most of the code in this project was written with the help of an AI assistant (Anthropic's Claude and Google's Gemini), working from my feature requests. I directed the design, tested the app on an emulator and a real phone, and fixed the problems I found, but the code was not hand-written line by line, and not every line has been independently reviewed.
