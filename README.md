@@ -21,7 +21,7 @@ An engineering calculator for Android, built with Flutter. It combines a scienti
 - Tap-to-trace with tangent line, definite integral shading, table of values
 - Pan and pinch-zoom, custom graph keypad
 - Complex plane view: domain colouring of f(z) with zeros, poles and unit circle
-- 3D surface plots, `z = f(x, y)` (rotate and zoom)
+- (coming soon) 3D surface plots, `z = f(x, y)` (rotate and zoom)
 
 **Tools** (apps icon, top left)
 - Frequency response (Bode plots, −3 dB point, phase margin)
