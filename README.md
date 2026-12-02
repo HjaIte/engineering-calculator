@@ -67,6 +67,9 @@ Open them from the apps icon at the top left.
     <td align="center"><img src="docs/screenshots/circuits.png" width="220"><br><sub>Resistors &amp; circuits</sub></td>
   </tr>
   <tr>
+    <td align="center"><img src="docs/screenshots/response.png" width="220"><br><sub>Frequency response</sub></td>
+    <td align="center"><img src="docs/screenshots/programmer.png" width="220"><br><sub>Programmer calculator</sub></td>
+    <td align="center"><img src="docs/screenshots/converter.png" width="220"><br><sub>Unit converter</sub></td>
     <td align="center"><img src="docs/screenshots/light.png" width="220"><br><sub>Light theme</sub></td>
   </tr>
 </table>
