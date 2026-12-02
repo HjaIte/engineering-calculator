@@ -62,8 +62,11 @@ Open them from the apps icon at the top left.
 <table>
   <tr>
     <td align="center"><img src="docs/screenshots/scientific.png" width="220"><br><sub>Scientific panel, ENG format</sub></td>
-    <td align="center"><img src="docs/screenshots/matrices.png" width="220"><br><sub>Gauss elimination steps</sub></td>
+    <td align="center"><img src="docs/screenshots/matrices1.png" width="220"><br><sub>Matrices and Gauss result</sub></td>
+    <td align="center"><img src="docs/screenshots/matrices2.png" width="220"><br><sub>Row-reduction steps</sub></td>
     <td align="center"><img src="docs/screenshots/circuits.png" width="220"><br><sub>Resistors &amp; circuits</sub></td>
+  </tr>
+  <tr>
     <td align="center"><img src="docs/screenshots/light.png" width="220"><br><sub>Light theme</sub></td>
   </tr>
 </table>
